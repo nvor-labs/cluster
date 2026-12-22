@@ -136,8 +136,8 @@ jobs:
             done
 
       # As Argo CD does for each Application with a folder: builds it with Kustomize and applies that, into its
-      # namespace (made if it's missing). Like Argo CD, it tries again if a chart's webhook isn't answering yet. The Application's
-      # own patches aren't applied, so what one turns off is started here all the same.
+      # namespace (made if it's missing). Like Argo CD, it tries again if a chart's webhook isn't answering yet. The
+      # Application's own patches aren't applied, so what one turns off is started here all the same.
       - name: Apply each Application's folder
         timeout-minutes: 3
         run: |
