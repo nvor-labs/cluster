@@ -1,0 +1,27 @@
+# yamllint settings for the lint job in .github/workflows/ci.yml. Run locally with:
+#   git ls-files -z '*.yml' '*.yaml' | xargs -0 yamllint --strict
+# Matches the settings nvorkinn/.github, home-stack and server-config use, so YAML reads the same across repositories.
+extends: default
+
+rules:
+  document-start: disable
+  line-length:
+    max: 120
+    # Image pins (name:tag@sha256:...) can't be wrapped.
+    allow-non-breakable-inline-mappings: true
+  truthy:
+    # GitHub Actions' `on:` key is a string key, not a boolean, so only values are checked.
+    allowed-values: [ 'true', 'false' ]
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: false
+  braces:
+    max-spaces-inside: 1
+  brackets:
+    # Flow lists are written [ a, b ] across the workflows.
+    min-spaces-inside: 1
+    max-spaces-inside: 1
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
