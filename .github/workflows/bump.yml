@@ -35,7 +35,7 @@ jobs:
   bump:
     name: bump
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     environment: ${{ inputs.environment }}
     concurrency:
       group: bump-cluster
@@ -86,3 +86,15 @@ jobs:
             gh pr create --base main --head "$branch" --title "$title" --body "$body"
           fi
           gh pr merge "$branch" --auto --merge
+
+          # Until it's merged, so the caller's deployment only counts once the checks have passed.
+          for _ in {1..100}; do
+            state=$(gh pr view "$branch" --json state --jq .state)
+            case "$state" in
+              MERGED) echo "Merged: Argo CD rolls $TAG out"; exit 0 ;;
+              CLOSED) echo "::error::The pull request was closed"; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::The pull request hasn't merged: see its checks"
+          exit 1
