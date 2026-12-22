@@ -1,0 +1,88 @@
+name: Bump
+
+# Puts a release of one of the apps' repositories on the cluster. Its release workflow calls this once the images are
+# published: it opens a pull request that moves their versions in the app's kustomization.yaml, which merges itself when
+# the checks pass, and Argo CD does the rest. A newer release takes over the pull request of one still waiting.
+#
+# The caller passes a fine-grained PAT with Contents and Pull requests read and write on this repository: a pull request
+# made with GitHub's own token starts no workflows, so its checks would never run.
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: The folder here whose kustomization.yaml to change, such as countdown
+        type: string
+        required: true
+      images:
+        description: The images to move, without a tag, separated by spaces
+        type: string
+        required: true
+      tag:
+        description: The release, such as v1.2.3
+        type: string
+        required: true
+      environment:
+        description: The caller's GitHub environment to record the deployment in
+        type: string
+        required: true
+    secrets:
+      token:
+        required: true
+
+permissions: {}
+
+jobs:
+  bump:
+    name: bump
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: bump-cluster
+      cancel-in-progress: false
+    env:
+      APP: ${{ inputs.app }}
+      IMAGES: ${{ inputs.images }}
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ secrets.token }}
+      GH_REPO: nvor-labs/cluster
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nvor-labs/cluster
+          ref: main
+          token: ${{ secrets.token }}
+          persist-credentials: false
+
+      - name: Move the versions and open a pull request
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a release: $TAG"; exit 1; }
+          file="$APP/kustomization.yaml"
+          for image in $IMAGES; do
+            grep -qxF "  - name: $image" "$file" || { echo "::error::$file has no image $image"; exit 1; }
+            sed -i "\|^  - name: $image\$|{n;s|newTag: .*|newTag: $TAG|}" "$file"
+          done
+          if git diff --quiet; then
+            echo "$file is on $TAG already"
+            exit 0
+          fi
+
+          name="${GITHUB_REPOSITORY#*/}"
+          branch="bump/$name"
+          title="Move $name to $TAG"
+          body="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
+          git switch -c "$branch"
+          git commit -am "$title"
+          git push --force origin "$branch"
+
+          pr=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body "$body"
+          else
+            gh pr create --base main --head "$branch" --title "$title" --body "$body"
+          fi
+          gh pr merge "$branch" --auto --merge

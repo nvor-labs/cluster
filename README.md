@@ -6,6 +6,11 @@ What runs on the k3s cluster. Argo CD applies `main` as soon as it changes, so m
 - `apps/`: one Argo CD Application per app, each naming the folder its manifests are in, or a Helm chart.
 - `countdown/`: countdown's manifests, in the namespace `countdown`. `kustomization.yaml` has the versions that run.
 
+## Releases
+
+An app's release calls `.github/workflows/bump.yml`, which opens a pull request here moving its versions, and merges it
+once the checks pass. To roll back, revert that pull request.
+
 ## Secrets
 
 This repository is public, so no secret goes in it. They're in OpenBao
