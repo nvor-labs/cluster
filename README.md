@@ -8,8 +8,8 @@ What runs on the k3s cluster. Argo CD applies `main` as soon as it changes, so m
 
 ## Releases
 
-An app's release calls `.github/workflows/bump.yml`, which opens a pull request here moving its versions, and merges it
-once the checks pass. To roll back, revert that pull request.
+An app's release calls `.github/workflows/bump.yml`, which opens a pull request here moving its versions. Merging it
+is the deploy. To roll back, revert it.
 
 ## Secrets
 
