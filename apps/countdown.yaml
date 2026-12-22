@@ -12,6 +12,17 @@ spec:
     repoURL: git@github.com:nvor-labs/cluster.git
     targetRevision: main
     path: countdown
+    kustomize:
+      patches:
+        # Off until the switch from Docker Compose: the old and the new server must never have the database open at
+        # once. Taking this patch out turns them all on.
+        - target:
+            kind: (Deployment|StatefulSet)
+            name: (countdown-server|bikes-map-provider|provider-.*|render-.*)
+          patch: |
+            - op: add
+              path: /spec/replicas
+              value: 0
   destination:
     server: https://kubernetes.default.svc
     namespace: countdown

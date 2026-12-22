@@ -1,0 +1,34 @@
+# The server trusts the Remote-* headers Caddy sets after its login, and the viewers have no login of their own, so only
+# Caddy may reach them. It comes from one of Docker's networks: these are the ranges Docker picks those from, without
+# the home network's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: behind-caddy
+spec:
+  podSelector:
+    matchLabels:
+      behind-caddy: "true"
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+            except:
+              - 192.168.0.0/24
+---
+# And the providers, the server's internal API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: countdown-server-internal
+spec:
+  podSelector:
+    matchLabels:
+      app: countdown-server
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: 5001

@@ -67,7 +67,7 @@ jobs:
   k3s:
     name: k3s
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CLUSTER: k3s-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -80,7 +80,7 @@ jobs:
       - name: Start k3s
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
-            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
+            --hostname nikolai-server --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
 
       # The add-ons are Traefik (installed by two Helm jobs), CoreDNS, the local-path provisioner and metrics-server.
       # Waiting for them means manifests can rely on them, such as an IngressRoute or a local-path volume. Until the
@@ -107,12 +107,13 @@ jobs:
           kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
           kubectl apply --filename /repo/apps/
 
-      # What External Secrets would fetch, with throwaway values: this cluster can't log in to OpenBao.
-      - name: Create the Secrets the apps need
+      # The folders on the host that pods mount, which are Docker Compose's.
+      - name: Make the host's folders
         run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl create namespace countdown
-          kubectl create secret generic redis --namespace countdown --from-literal=REDIS_PASSWORD=ci
+          for folder in /opt/countdown-server/data /var/lib/docker/volumes/countdown_{wizard,bikes_map}/_data; do
+            docker exec "$CLUSTER" mkdir -p "$folder"
+            docker exec "$CLUSTER" chown 10002:10002 "$folder"
+          done
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install.
@@ -134,8 +135,9 @@ jobs:
                 --timeout=180s < /dev/null
             done
 
-      # As Argo CD does for each Application with a folder: applies it, into its namespace (made if it's missing). Like
-      # Argo CD, it tries again if a chart's webhook isn't answering yet.
+      # As Argo CD does for each Application with a folder: builds it with Kustomize and applies that, into its
+      # namespace (made if it's missing). Like Argo CD, it tries again if a chart's webhook isn't answering yet. The Application's
+      # own patches aren't applied, so what one turns off is started here all the same.
       - name: Apply each Application's folder
         timeout-minutes: 3
         run: |
@@ -144,8 +146,20 @@ jobs:
             jq --raw-output '.items[].spec | select(.source.path) | "\(.source.path) \(.destination.namespace)"' |
             while read -r path namespace; do
               kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
-              until kubectl apply --namespace "$namespace" --filename "/repo/$path/"; do sleep 5; done
+              until kubectl apply --namespace "$namespace" --kustomize "/repo/$path"; do sleep 5; done
             done
+
+      # This cluster can't log in to OpenBao, so this makes the Secrets External Secrets would, all with one throwaway
+      # value. It's a valid Fernet key, as countdown-server needs one.
+      - name: Create the Secrets the apps need
+        run: |
+          docker exec "$CLUSTER" kubectl get externalsecrets --all-namespaces --output json |
+            jq '.items[] |= {
+                apiVersion: "v1", kind: "Secret",
+                metadata: {name: .metadata.name, namespace: .metadata.namespace},
+                stringData: (.spec.data | map({(.secretKey): "Y2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2k="}) | add)
+              }' |
+            docker exec --interactive "$CLUSTER" kubectl apply --filename -
 
       - name: Wait for every workload to roll out
         run: |

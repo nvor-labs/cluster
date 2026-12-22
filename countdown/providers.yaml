@@ -1,0 +1,527 @@
+# Countdown's providers, one per API: each fetches what the server's subscriptions in Redis ask for and writes it back
+# there. What they all share (Redis, the hardening, the memory limit) is patched in by kustomization.yaml. Those with
+# the Secret `internal` ask the server's internal API for the accounts only it has, and get a minute to finish a batch
+# when they're stopped.
+# TfL's departures.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-tfl
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-tfl
+  template:
+    metadata:
+      labels:
+        app: provider-tfl
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-tfl
+          envFrom:
+            - secretRef:
+                name: tfl
+---
+# TfL's disruptions for the notice boards. A line status's reason is stored with a short form a model made of it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-tfl-notices
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-tfl-notices
+  template:
+    metadata:
+      labels:
+        app: provider-tfl-notices
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-tfl-notices
+          env:
+            - name: OPENAI_TEXT_MODEL
+              value: gpt-6-luna
+          envFrom:
+            - secretRef:
+                name: tfl
+            - secretRef:
+                name: openai
+---
+# The forecasts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-weather
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-weather
+  template:
+    metadata:
+      labels:
+        app: provider-weather
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-weather
+---
+# Entur's departures.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-entur
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-entur
+  template:
+    metadata:
+      labels:
+        app: provider-entur
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-entur
+---
+# The disruptions at the Entur stops.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-entur-situations
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-entur-situations
+  template:
+    metadata:
+      labels:
+        app: provider-entur-situations
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-entur-situations
+---
+# The Met Office's weather warnings, for the UK.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-met-office
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-met-office
+  template:
+    metadata:
+      labels:
+        app: provider-met-office
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-met-office
+---
+# MET Norway's weather warnings.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-metalerts
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-metalerts
+  template:
+    metadata:
+      labels:
+        app: provider-metalerts
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-metalerts
+---
+# The US National Weather Service's alerts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-nws
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-nws
+  template:
+    metadata:
+      labels:
+        app: provider-nws
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-nws
+---
+# The Environment Agency's flood warnings.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-floods
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-floods
+  template:
+    metadata:
+      labels:
+        app: provider-floods
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-floods
+---
+# gov.uk's bank holidays.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-bank-holidays
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-bank-holidays
+  template:
+    metadata:
+      labels:
+        app: provider-bank-holidays
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-bank-holidays
+---
+# New York's subway.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-mta
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-mta
+  template:
+    metadata:
+      labels:
+        app: provider-mta
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-mta
+---
+# Los Angeles's Metro. Swiftly allows 180 requests per 15 minutes per key, shared by dev and prod: this makes 60.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-lametro
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-lametro
+  template:
+    metadata:
+      labels:
+        app: provider-lametro
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-lametro
+          envFrom:
+            - secretRef:
+                name: swiftly
+---
+# Norwegian households' bin collection days, from Binable.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-bins
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-bins
+  template:
+    metadata:
+      labels:
+        app: provider-bins
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-bins
+          envFrom:
+            - secretRef:
+                name: binable
+---
+# Where each postcode is, which the notices' other providers and the renderers place it by.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-locations
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-locations
+  template:
+    metadata:
+      labels:
+        app: provider-locations
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-locations
+---
+# Bike-share availability. Go, in an image of its own, whose entrypoint is the provider.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-bikes
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-bikes
+  template:
+    metadata:
+      labels:
+        app: provider-bikes
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-provider-bikes
+          envFrom:
+            - secretRef:
+                name: tfl
+---
+# The weather panel's AI-made backgrounds. A picture takes about a minute, so it gets longer to finish one.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-background
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-background
+  template:
+    metadata:
+      labels:
+        app: provider-background
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-background
+          env:
+            - name: OPENAI_IMAGE_MODEL
+              value: gpt-image-2.6-sunburst
+            - name: OPENAI_IMAGE_QUALITY
+              value: medium
+          envFrom:
+            - secretRef:
+                name: openai
+---
+# Homes' energy readings, from Glowmarkt.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-glow
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-glow
+  template:
+    metadata:
+      labels:
+        app: provider-glow
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-glow
+          env:
+            - name: BROKER_INTERNAL_URL
+              value: http://countdown-server:5001
+          envFrom:
+            - secretRef:
+                name: internal
+---
+# Podcasts, from NRK.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-nrk
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-nrk
+  template:
+    metadata:
+      labels:
+        app: provider-nrk
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-nrk
+          env:
+            - name: BROKER_INTERNAL_URL
+              value: http://countdown-server:5001
+          envFrom:
+            - secretRef:
+                name: internal
+---
+# The developer panel, from GitHub.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-developer
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-developer
+  template:
+    metadata:
+      labels:
+        app: provider-developer
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-developer
+          env:
+            - name: BROKER_INTERNAL_URL
+              value: http://countdown-server:5001
+          envFrom:
+            - secretRef:
+                name: internal
+---
+# Parcels, from Parcel.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-parcel
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-parcel
+  template:
+    metadata:
+      labels:
+        app: provider-parcel
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-parcel
+          env:
+            - name: BROKER_INTERNAL_URL
+              value: http://countdown-server:5001
+          envFrom:
+            - secretRef:
+                name: internal
+---
+# What each screen's Spotify is playing.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-music
+  labels:
+    part: provider
+spec:
+  selector:
+    matchLabels:
+      app: provider-music
+  template:
+    metadata:
+      labels:
+        app: provider-music
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-providers
+          command:
+            - countdown-provider-music
+          env:
+            - name: BROKER_INTERNAL_URL
+              value: http://countdown-server:5001
+          envFrom:
+            - secretRef:
+                name: internal

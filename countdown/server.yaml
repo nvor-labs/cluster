@@ -1,0 +1,217 @@
+# countdown-server: the settings site and the screens' API. Its database is a SQLite file which only one server may have
+# open, so there is one replica, and an update stops the old pod before it starts the new one.
+#
+# Some of what it needs is still in Docker Compose on nikolai-server. 172.17.0.1 is that host's address on Docker's own
+# network, which nothing off the host can reach: countdown-server's docker-compose.cluster.yml publishes those services
+# on it, and sends Caddy's requests to the hostPorts here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: countdown-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: countdown-server
+  template:
+    metadata:
+      labels:
+        app: countdown-server
+        behind-caddy: "true"
+    spec:
+      # The database's directory is on this host.
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: countdown-server
+          image: ghcr.io/nvor-labs/countdown-server
+          # 5000 serves everything, 5001 the internal API for the providers.
+          args:
+            - gunicorn
+            - --bind
+            - 0.0.0.0:5000
+            - --bind
+            - 0.0.0.0:5001
+            - wsgi:app
+          env:
+            - name: ENVIRONMENT
+              value: dev
+            - name: SITE_URL
+              value: https://app.countdown.build
+            - name: SPOTIFY_REDIRECT_URI
+              value: https://app.countdown.build/auth/spotify/callback
+            - name: POCKET_ID_URL
+              value: https://id.countdown.build
+            - name: MATRIX_URL
+              value: https://matrix.vorkinn.org
+            - name: PODCASTS_GROUP
+              value: podcasts
+            - name: ADMIN_GROUP
+              value: admins
+            - name: TOUCHSCREEN_RETURN_ORIGINS
+              value: https://the-max-mix.countdown.build http://127.0.0.1:7341
+            - name: SESSION_COOKIE_SECURE
+              value: "true"
+            - name: SESSION_COOKIE_SAMESITE
+              value: Lax
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: MQTT
+              value: "true"
+            - name: MQTT_HOST
+              value: 172.17.0.1
+            - name: VICTORIA_LOGS_URL
+              value: "http://172.17.0.1:9428/insert/jsonline?_stream_fields=service,host&_msg_field=_msg&_time_field=_time"
+            - name: VICTORIA_METRICS_URL
+              value: http://172.17.0.1:8428/write
+            # The database viewer's copy, made every minute.
+            - name: DB_VIEWER
+              value: "true"
+          envFrom:
+            - secretRef:
+                name: countdown-server
+            - secretRef:
+                name: redis
+            - secretRef:
+                name: internal
+          ports:
+            - containerPort: 5000
+              hostIP: 172.17.0.1
+              hostPort: 15000
+            - containerPort: 5001
+          # Ready means serving with the database migrated.
+          readinessProbe:
+            httpGet:
+              path: /api/status/health
+              port: 5000
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 256Mi
+          volumeMounts:
+            - name: database
+              mountPath: /app/data
+            - name: database-copy
+              mountPath: /app/db-viewer
+            - name: wizard
+              mountPath: /srv/wizard
+            - name: bikes-map
+              mountPath: /srv/bikes-map
+              readOnly: true
+        # sqlite-web, at https://db.countdown.build: the database in the browser, from the copy.
+        - name: db-viewer
+          image: ghcr.io/nvor-labs/countdown-server-sqlite-web
+          # Once the server has made the first copy.
+          command:
+            - sh
+            - -c
+            - |
+              until [ -f /app/data/broker.db ]; do sleep 1; done
+              exec sqlite_web --host 0.0.0.0 --port 8080 --no-browser --read-only /app/data/broker.db
+          ports:
+            - containerPort: 8080
+              hostIP: 172.17.0.1
+              hostPort: 15001
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: database-copy
+              mountPath: /app/data
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # `Directory` means it must exist already: the server never starts with an empty database by mistake.
+        - name: database
+          hostPath:
+            path: /opt/countdown-server/data
+            type: Directory
+        - name: database-copy
+          emptyDir: {}
+        # Docker's volumes. Caddy serves the phone wizards the server unpacks in the first.
+        - name: wizard
+          hostPath:
+            path: /var/lib/docker/volumes/countdown_wizard/_data
+            type: Directory
+        - name: bikes-map
+          hostPath:
+            path: /var/lib/docker/volumes/countdown_bikes_map/_data
+            type: Directory
+        - name: tmp
+          emptyDir:
+            medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: countdown-server
+spec:
+  selector:
+    app: countdown-server
+  ports:
+    - name: http
+      port: 5000
+    - name: internal
+      port: 5001
+---
+# Cuts the Bikes tab's maps, which the server serves.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bikes-map-provider
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bikes-map-provider
+  template:
+    metadata:
+      labels:
+        app: bikes-map-provider
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: bikes-map-provider
+          image: ghcr.io/nvor-labs/countdown-server
+          args:
+            - python
+            - -m
+            - broker.providers.bikes_map
+          env:
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: BROKER_INTERNAL_URL
+              value: http://countdown-server:5001
+          envFrom:
+            - secretRef:
+                name: redis
+            - secretRef:
+                name: internal
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 128Mi
+          volumeMounts:
+            - name: bikes-map
+              mountPath: /srv/bikes-map
+      volumes:
+        - name: bikes-map
+          hostPath:
+            path: /var/lib/docker/volumes/countdown_bikes_map/_data
+            type: Directory
