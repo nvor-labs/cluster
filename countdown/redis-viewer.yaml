@@ -1,0 +1,81 @@
+# Redis Insight, at https://redis.countdown.build: the store in the browser. It can change it, which a cache can take.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-viewer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: redis-viewer
+  template:
+    metadata:
+      labels:
+        app: redis-viewer
+        behind-caddy: "true"
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: redis-viewer
+          image: docker.io/redis/redisinsight:3.12.0
+          env:
+            - name: RI_REDIS_HOST
+              value: redis
+            - name: RI_REDIS_PORT
+              value: "6379"
+            - name: RI_REDIS_ALIAS
+              value: countdown
+            - name: RI_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis
+                  key: REDIS_PASSWORD
+            # Skips the first-run terms dialog, with analytics and notifications off.
+            - name: RI_ACCEPT_TERMS_AND_CONDITIONS
+              value: "true"
+            - name: RI_DATABASE_MANAGEMENT
+              value: "false"
+            # Logs to stdout only, no fetching tutorials at start, and no OS keychain (the image has none).
+            - name: RI_FILES_LOGGER
+              value: "false"
+            - name: RI_STDOUT_LOGGER
+              value: "true"
+            - name: RI_STATICS_AUTO_UPDATE
+              value: "false"
+            - name: RI_ENCRYPTION_KEYTAR
+              value: "false"
+          ports:
+            - containerPort: 5540
+              hostIP: 172.17.0.1
+              hostPort: 15002
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 5540
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+        - name: data
+          emptyDir:
+            medium: Memory

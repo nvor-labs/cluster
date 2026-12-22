@@ -1,0 +1,76 @@
+# The render pool, which draws every screen: workers, and the ticker that gives them their jobs each minute. What they
+# share with the providers is patched in by kustomization.yaml.
+#
+# A StatefulSet for its fixed names, render-worker-1 and render-worker-2, which the metrics go by.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: render-worker
+  labels:
+    part: renderer
+spec:
+  replicas: 2
+  ordinals:
+    start: 1
+  podManagementPolicy: Parallel
+  serviceName: render-worker
+  selector:
+    matchLabels:
+      app: render-worker
+  template:
+    metadata:
+      labels:
+        app: render-worker
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-renderer
+          command:
+            - countdown-render-worker
+          env:
+            - name: WORKER_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # Fluent Bit, still in Docker Compose (see server.yaml).
+            - name: METRICS_URL
+              value: http://172.17.0.1:4318/v1/metrics
+            # What the pairing screen tells people to visit.
+            - name: COUNTDOWN_APP_HOST
+              value: app.countdown.build
+            - name: COUNTDOWN_SITE_NAME
+              value: countdown.build
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: render-ticker
+  labels:
+    part: renderer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: render-ticker
+  template:
+    metadata:
+      labels:
+        app: render-ticker
+    spec:
+      containers:
+        - name: countdown
+          image: ghcr.io/nvor-labs/countdown-renderer
+          command:
+            - countdown-render-ticker
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 256Mi

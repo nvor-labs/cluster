@@ -1,0 +1,86 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - network-policies.yaml
+  - providers.yaml
+  - redis-viewer.yaml
+  - redis.yaml
+  - renderers.yaml
+  - secrets.yaml
+  - server.yaml
+
+# The releases that run: one version for each repository's images.
+images:
+  # countdown-server's
+  - name: ghcr.io/nvor-labs/countdown-server
+    newTag: v3.155.0
+  - name: ghcr.io/nvor-labs/countdown-server-sqlite-web
+    newTag: v3.155.0
+  # countdown's
+  - name: ghcr.io/nvor-labs/countdown-provider-bikes
+    newTag: v2.100.0
+  - name: ghcr.io/nvor-labs/countdown-providers
+    newTag: v2.100.0
+  - name: ghcr.io/nvor-labs/countdown-renderer
+    newTag: v2.100.0
+
+patches:
+  # The providers and the renderers only talk to Redis and the network, so they get a read-only filesystem (but for a
+  # /tmp in memory) and no privileges.
+  - target:
+      labelSelector: part in (provider, renderer)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            automountServiceAccountToken: false
+            containers:
+              - name: countdown
+                env:
+                  - name: REDIS_URL
+                    value: redis://redis:6379/0
+                  - name: REDIS_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: redis
+                        key: REDIS_PASSWORD
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  readOnlyRootFilesystem: true
+                  capabilities:
+                    drop:
+                      - ALL
+                volumeMounts:
+                  - name: tmp
+                    mountPath: /tmp
+            volumes:
+              - name: tmp
+                emptyDir:
+                  medium: Memory
+  # The memory limit is well above what any provider uses. The hostname is what their logs name as the device.
+  - target:
+      labelSelector: part=provider
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+      spec:
+        replicas: 1
+        strategy:
+          type: Recreate
+        template:
+          spec:
+            hostname: countdown-providers
+            containers:
+              - name: countdown
+                resources:
+                  requests:
+                    memory: 96Mi
+                  limits:
+                    memory: 256Mi
