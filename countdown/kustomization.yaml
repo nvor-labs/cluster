@@ -14,9 +14,9 @@ resources:
 images:
   # countdown-server's
   - name: ghcr.io/nvor-labs/countdown-server
-    newTag: v3.155.0
+    newTag: v3.156.0
   - name: ghcr.io/nvor-labs/countdown-server-sqlite-web
-    newTag: v3.155.0
+    newTag: v3.156.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes
     newTag: v2.100.0
