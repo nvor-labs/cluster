@@ -61,9 +61,9 @@ jobs:
               -schema-location default \
               -schema-location "$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
-  # Applies apps/, and the folder each Application in it names, to a real, single-node k3s server and waits for every
-  # workload to roll out. The server runs in a container, which has to be privileged, and is thrown away afterwards.
-  # Argo CD itself isn't installed, only its Application kind, so this does the Applications' work.
+  # Applies apps/, and the folder or Helm chart each Application in it names, to a real, single-node k3s server and
+  # waits for every workload to roll out. The server runs in a container, which has to be privileged, and is thrown away
+  # afterwards. Argo CD itself isn't installed, only its Application kind, so this does the Applications' work.
   k3s:
     name: k3s
     runs-on: ubuntu-latest
@@ -107,22 +107,44 @@ jobs:
           kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
           kubectl apply --filename /repo/apps/
 
-      # The Secrets README.md lists, which aren't in the repository, with throwaway values.
+      # What External Secrets would fetch, with throwaway values: this cluster can't log in to OpenBao.
       - name: Create the Secrets the apps need
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           kubectl create namespace countdown
           kubectl create secret generic redis --namespace countdown --from-literal=REDIS_PASSWORD=ci
 
-      # As Argo CD does for each Application: its folder, into its namespace (made if it's missing).
+      # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
+      # first, as the folders use kinds they install.
+      - name: Apply each Application's Helm chart
+        run: |
+          kubectl() { docker exec --interactive "$CLUSTER" kubectl "$@"; }
+          kubectl get applications --namespace argocd --output json < /dev/null |
+            jq --compact-output '.items[] | select(.spec.source.chart)' |
+            while read -r app; do
+              field() { jq --raw-output "$1" <<< "$app"; }
+              namespace=$(field .spec.destination.namespace)
+              kubectl create namespace "$namespace" < /dev/null
+              field '.spec.source.helm.valuesObject // {}' > "$RUNNER_TEMP/values.json"
+              helm template "$(field .metadata.name)" "$(field .spec.source.chart)" --include-crds \
+                --repo "$(field .spec.source.repoURL)" --version "$(field .spec.source.targetRevision)" \
+                --namespace "$namespace" --values "$RUNNER_TEMP/values.json" |
+                kubectl apply --server-side --namespace "$namespace" --filename -
+              kubectl wait --for=condition=Available deployment --all --namespace "$namespace" \
+                --timeout=180s < /dev/null
+            done
+
+      # As Argo CD does for each Application with a folder: applies it, into its namespace (made if it's missing). Like
+      # Argo CD, it tries again if a chart's webhook isn't answering yet.
       - name: Apply each Application's folder
+        timeout-minutes: 3
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl get applications --namespace argocd \
-            --output jsonpath='{range .items[*]}{.spec.source.path} {.spec.destination.namespace}{"\n"}{end}' |
+          kubectl get applications --namespace argocd --output json |
+            jq --raw-output '.items[].spec | select(.source.path) | "\(.source.path) \(.destination.namespace)"' |
             while read -r path namespace; do
               kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
-              kubectl apply --namespace "$namespace" --filename "/repo/$path/"
+              until kubectl apply --namespace "$namespace" --filename "/repo/$path/"; do sleep 5; done
             done
 
       - name: Wait for every workload to roll out

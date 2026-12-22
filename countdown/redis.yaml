@@ -1,5 +1,5 @@
 # The store countdown's services share. A cache only: everything in it is refetched or rebuilt, so it has no volume.
-# Its password is the key REDIS_PASSWORD of the Secret `redis`, which isn't in this repository (see README.md).
+# Its password is in the Secret `redis` (secrets.yaml).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
