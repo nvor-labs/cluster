@@ -1,0 +1,70 @@
+# The store countdown's services share. A cache only: everything in it is refetched or rebuilt, so it has no volume.
+# Its password is the key REDIS_PASSWORD of the Secret `redis`, which isn't in this repository (see README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  replicas: 1
+  # Stop the old one before starting the new, so there are never two stores at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      securityContext:
+        # The image's `redis` user and group.
+        runAsUser: 999
+        runAsGroup: 1000
+      containers:
+        - name: redis
+          image: docker.io/library/redis:8.12-alpine
+          # The config arrives on stdin (`redis-server -`), so the password never shows in the process list.
+          # volatile-lru: when full, evict only keys with a TTL (the providers' data, refetched anyway), never what has
+          # none (the subscriptions, which say what to fetch).
+          command:
+            - sh
+            - -c
+            - |
+              exec redis-server - <<EOF
+              bind 0.0.0.0
+              port 6379
+              protected-mode yes
+              requirepass $REDIS_PASSWORD
+              save ""
+              appendonly no
+              maxmemory 128mb
+              maxmemory-policy volatile-lru
+              EOF
+          envFrom:
+            - secretRef:
+                name: redis
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -h 127.0.0.1 ping | grep -q PONG
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector:
+    app: redis
+  ports:
+    - port: 6379

@@ -28,6 +28,8 @@ env:
   # A commit of datreeio/CRDs-catalog, which has the schemas of kinds Kubernetes doesn't ship: Argo CD's Application.
   CRDS_CATALOG_REF: 949aa8790a8382b195262b7b0655f7c91989fb62
   YAMLLINT_VERSION: 1.38.0
+  # The Argo CD release whose Application kind the k3s job installs. Keep it on the release the real cluster runs.
+  ARGOCD_VERSION: v3.6.7
 
 jobs:
   # Both steps run even when the first fails, so one run reports every problem.
@@ -59,9 +61,9 @@ jobs:
               -schema-location default \
               -schema-location "$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
-  # Applies apps/ to a real, single-node k3s server and waits for every workload to roll out. The server runs in a
-  # container, which has to be privileged, and is thrown away afterwards. root.yaml itself isn't applied: it needs
-  # Argo CD, and the lint job checks it against the Application schema.
+  # Applies apps/, and the folder each Application in it names, to a real, single-node k3s server and waits for every
+  # workload to roll out. The server runs in a container, which has to be privileged, and is thrown away afterwards.
+  # Argo CD itself isn't installed, only its Application kind, so this does the Applications' work.
   k3s:
     name: k3s
     runs-on: ubuntu-latest
@@ -95,9 +97,33 @@ jobs:
             sleep 5
           done
 
-      # As Argo CD does for root.yaml: the manifests directly in apps/, into the default namespace.
+      # As Argo CD does for root.yaml: the manifests directly in apps/. Those that name no namespace go into default.
       - name: Apply apps/
-        run: docker exec "$CLUSTER" kubectl apply --namespace default --filename /repo/apps/
+        run: |
+          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
+          crds="https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/crds"
+          kubectl create namespace argocd
+          kubectl apply --server-side --filename "$crds/application-crd.yaml"
+          kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
+          kubectl apply --filename /repo/apps/
+
+      # The Secrets README.md lists, which aren't in the repository, with throwaway values.
+      - name: Create the Secrets the apps need
+        run: |
+          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
+          kubectl create namespace countdown
+          kubectl create secret generic redis --namespace countdown --from-literal=REDIS_PASSWORD=ci
+
+      # As Argo CD does for each Application: its folder, into its namespace (made if it's missing).
+      - name: Apply each Application's folder
+        run: |
+          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
+          kubectl get applications --namespace argocd \
+            --output jsonpath='{range .items[*]}{.spec.source.path} {.spec.destination.namespace}{"\n"}{end}' |
+            while read -r path namespace; do
+              kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
+              kubectl apply --namespace "$namespace" --filename "/repo/$path/"
+            done
 
       - name: Wait for every workload to roll out
         run: |
