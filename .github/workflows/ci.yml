@@ -62,8 +62,8 @@ jobs:
               -schema-location "$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
   # Applies apps/, and the folder or Helm chart each Application in it names, to a real, single-node k3s server and
-  # waits for every workload to roll out. The server runs in a container, which has to be privileged, and is thrown away
-  # afterwards. Argo CD itself isn't installed, only its Application kind, so this does the Applications' work.
+  # waits for every workload to roll out. The server runs in a container, which has to be privileged, and goes with
+  # the runner. Argo CD itself isn't installed, only its Application kind, so this does the Applications' work.
   k3s:
     name: k3s
     runs-on: ubuntu-latest
@@ -169,6 +169,13 @@ jobs:
               }' |
             docker exec --interactive "$CLUSTER" kubectl apply --filename -
 
+      # Matrix looks its login up as it starts, and stops if it can't. The real one is Pocket ID on the home server, which
+      # this shouldn't depend on: with that down, every pull request here would wait for minutes, the fix's too.
+      - name: Give Matrix a login that isn't on the home server
+        run: |
+          docker exec "$CLUSTER" kubectl set env deployment/matrix --namespace home \
+            CONTINUWUITY_OAUTH__OIDC__DISCOVERY_URL=https://accounts.google.com
+
       - name: Wait for every workload to roll out
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
@@ -200,7 +207,3 @@ jobs:
               kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 --previous || true
             done
           docker logs --tail 200 "$CLUSTER" || true
-
-      - name: Remove the cluster
-        if: always()
-        run: docker rm --force --volumes "$CLUSTER" || true
