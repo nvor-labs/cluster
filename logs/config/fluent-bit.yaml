@@ -46,10 +46,9 @@ pipeline:
       add: host ${NODE_NAME}
 
   outputs:
-    # VictoriaLogs, in Docker Compose on nikolai-server (see countdown/server.yaml for the address).
     - name: http
       match: pods
-      host: 172.17.0.1
+      host: victoria-logs.countdown.svc
       port: 9428
       uri: /insert/jsonline?_stream_fields=service,host&_msg_field=_msg,msg,event,log&_time_field=date
       format: json_lines

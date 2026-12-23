@@ -32,9 +32,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
-            # Fluent Bit, still in Docker Compose (see server.yaml).
             - name: METRICS_URL
-              value: http://172.17.0.1:4318/v1/metrics
+              value: http://fluent-bit-otlp:4318/v1/metrics
             # What the pairing screen tells people to visit.
             - name: COUNTDOWN_APP_HOST
               value: app.countdown.build

@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
+  - mosquitto.yaml
   - network-policies.yaml
   - providers.yaml
   - redis-viewer.yaml
@@ -9,13 +10,18 @@ resources:
   - renderers.yaml
   - secrets.yaml
   - server.yaml
+  - victoria.yaml
 
 # The releases that run: one version for each repository's images.
 images:
   # countdown-server's
   - name: ghcr.io/nvor-labs/countdown-server
     newTag: v3.156.0
+  - name: ghcr.io/nvor-labs/countdown-server-fluent-bit
+    newTag: v3.156.0
   - name: ghcr.io/nvor-labs/countdown-server-sqlite-web
+    newTag: v3.156.0
+  - name: ghcr.io/nvor-labs/countdown-server-victoria-metrics
     newTag: v3.156.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes

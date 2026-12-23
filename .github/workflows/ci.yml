@@ -114,6 +114,7 @@ jobs:
             docker exec "$CLUSTER" mkdir -p "$folder"
             docker exec "$CLUSTER" chown 10002:10002 "$folder"
           done
+          docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/victoria_{logs,metrics}_data/_data
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install.

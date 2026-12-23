@@ -32,3 +32,37 @@ spec:
         - podSelector: {}
       ports:
         - port: 5001
+---
+# Countdown's own pods reach its logs and metrics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: victoria-internal
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - victoria-logs
+          - victoria-metrics
+  ingress:
+    - from:
+        - podSelector: {}
+---
+# And the cluster's log collector (logs/).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: victoria-logs-collector
+spec:
+  podSelector:
+    matchLabels:
+      app: victoria-logs
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: logs
+      ports:
+        - port: 9428
