@@ -169,8 +169,8 @@ jobs:
               }' |
             docker exec --interactive "$CLUSTER" kubectl apply --filename -
 
-      # Matrix looks its login up as it starts, and stops if it can't. The real one is Pocket ID on the home server, which
-      # this shouldn't depend on: with that down, every pull request here would wait for minutes, the fix's too.
+      # Matrix looks its login up as it starts, and stops if it can't. The real one is Pocket ID on the home server,
+      # which this shouldn't depend on: with that down, every pull request here would wait for minutes, the fix's too.
       - name: Give Matrix a login that isn't on the home server
         run: |
           docker exec "$CLUSTER" kubectl set env deployment/matrix --namespace home \
