@@ -1,0 +1,20 @@
+# Production's cluster, on its own host: this Argo CD Application deploys everything in prod/apps. Applied by hand,
+# once. The repository is public, so Argo CD reads it over https and needs no key for it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/nvor-labs/cluster.git
+    targetRevision: main
+    path: prod/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

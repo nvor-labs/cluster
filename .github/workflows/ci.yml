@@ -22,13 +22,13 @@ defaults:
 
 env:
   # The k3s release both jobs use: manifests are validated against its Kubernetes version (the tag up to the first
-  # dash) and applied to a cluster running this image. Keep it on the release the real cluster runs.
+  # dash) and applied to a cluster running this image. Keep it on the release the real clusters run.
   K3S_IMAGE: rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
   KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
   # A commit of datreeio/CRDs-catalog, which has the schemas of kinds Kubernetes doesn't ship: Argo CD's Application.
   CRDS_CATALOG_REF: 949aa8790a8382b195262b7b0655f7c91989fb62
   YAMLLINT_VERSION: 1.38.0
-  # The Argo CD release whose Application kind the k3s job installs. Keep it on the release the real cluster runs.
+  # The Argo CD release whose Application kind the k3s job installs. Keep it on the release the real clusters run.
   ARGOCD_VERSION: v3.6.7
 
 jobs:
@@ -61,15 +61,62 @@ jobs:
               -schema-location default \
               -schema-location "$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
-  # Applies apps/, and the folder or Helm chart each Application in it names, to a real, single-node k3s server and
-  # waits for every workload to roll out. The server runs in a container, which has to be privileged, and goes with
-  # the runner. Argo CD itself isn't installed, only its Application kind, so this does the Applications' work.
+      # Production's folders (prod/) are dev's with a list of differences, so a change to dev's that names something
+      # of its own would reach production as it is. This fails until the list has a line for it.
+      - name: Production (nothing of dev's is left in what it builds)
+        if: success() || failure()
+        run: |
+          failed=0
+          dev=$(kubectl kustomize countdown)
+          countdown=$(kubectl kustomize prod/countdown)
+          traefik=$(kubectl kustomize prod/traefik)
+          report() { # <what's wrong> <the lines that are>
+            [ -z "$2" ] && return
+            echo "::error::$1"
+            echo "$2"
+            failed=1
+          }
+          # The Max Mix has one address for both, on dev's domain.
+          report "prod/countdown names something of dev's" "$(
+            sed 's/the-max-mix\.countdown\.build//g' <<< "$countdown" |
+              grep -niE 'countdown\.build|nikolai-server|countdown/dev/|infra/|192\.168\.|matrix' || true
+          )"
+          report "prod/countdown has an address that isn't on countdown.run" "$(grep -E '^ *- host:' <<< "$countdown" |
+            grep -vE ' ([a-z0-9-]+\.)?countdown\.run$' || true)"
+          # Production has no Matrix, so not its tokens.
+          report "prod/countdown/secrets.yaml lacks a key that dev's Secrets have" "$(comm -23 \
+            <(grep -oE 'secretKey: [A-Z0-9_]+' <<< "$dev" | grep -v MATRIX_ | sort -u) \
+            <(grep -oE 'secretKey: [A-Z0-9_]+' <<< "$countdown" | sort -u))"
+          report "prod/traefik fetches a secret, and production's Traefik has no login to OpenBao" \
+            "$(grep -E '^kind: (ExternalSecret|SecretStore)$' <<< "$traefik" || true)"
+          exit "$failed"
+
+  # Applies a cluster's apps, and the folder or Helm chart each Application among them names, to a real, single-node
+  # k3s server and waits for every workload to roll out. The server runs in a container, which has to be privileged,
+  # and goes with the runner. Argo CD itself isn't installed, only its Application kind, so this does the
+  # Applications' work. Once for each cluster, on a runner of its host's architecture and under its node's name.
   k3s:
-    name: k3s
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Dev, on the home server.
+          - name: k3s
+            apps: apps
+            node: nikolai-server
+            runner: ubuntu-latest
+          # Production, on its Arm host.
+          - name: k3s (production)
+            apps: prod/apps
+            node: countdown-prod
+            runner: ubuntu-24.04-arm
     env:
       CLUSTER: k3s-${{ github.run_id }}-${{ github.run_attempt }}
+      APPS: ${{ matrix.apps }}
+      NODE: ${{ matrix.node }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +127,7 @@ jobs:
       - name: Start k3s
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
-            --volume /var/run/docker.sock:/var/run/docker.sock --hostname nikolai-server \
+            --volume /var/run/docker.sock:/var/run/docker.sock --hostname "$NODE" \
             --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb
 
       # The add-ons are CoreDNS, the local-path provisioner and metrics-server. As on the real one, its own Traefik is
@@ -97,17 +144,19 @@ jobs:
             sleep 5
           done
 
-      # As Argo CD does for root.yaml: the manifests directly in apps/. Those that name no namespace go into default.
-      - name: Apply apps/
+      # As Argo CD does for the cluster's root.yaml: the manifests directly in its apps folder. Those that name no
+      # namespace go into default.
+      - name: Apply the cluster's apps
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           crds="https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/crds"
           kubectl create namespace argocd
           kubectl apply --server-side --filename "$crds/application-crd.yaml"
           kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
-          kubectl apply --filename /repo/apps/
+          kubectl apply --filename "/repo/$APPS/"
 
-      # The folders on the host that pods mount, which are Docker Compose's.
+      # The folders on the host that pods mount, which are Docker Compose's. Production's host has countdown's only, and
+      # the rest do no harm there.
       - name: Make the host's folders
         run: |
           for folder in /opt/countdown-server/data /var/lib/docker/volumes/countdown_{wizard,bikes_map}/_data; do
@@ -125,8 +174,11 @@ jobs:
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
-      # first, as the folders use kinds they install.
+      # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
+      # the real one would check production's names by calling the real server. Helm runs outside the repository,
+      # where a newer one takes the folder traefik/ for the chart of that name.
       - name: Apply each Application's Helm chart
+        working-directory: ${{ runner.temp }}
         run: |
           kubectl() { docker exec --interactive "$CLUSTER" kubectl "$@"; }
           kubectl get applications --namespace argocd --output json < /dev/null |
@@ -135,7 +187,9 @@ jobs:
               field() { jq --raw-output "$1" <<< "$app"; }
               namespace=$(field .spec.destination.namespace)
               kubectl create namespace "$namespace" < /dev/null
-              field '.spec.source.helm.valuesObject // {}' > "$RUNNER_TEMP/values.json"
+              field '.spec.source.helm.valuesObject // {} | if .certificatesResolvers
+                then .certificatesResolvers[].acme.caServer = "https://acme.invalid/directory" else . end' \
+                > "$RUNNER_TEMP/values.json"
               helm template "$(field .metadata.name)" "$(field .spec.source.chart)" --include-crds \
                 --repo "$(field .spec.source.repoURL)" --version "$(field .spec.source.targetRevision)" \
                 --namespace "$namespace" --values "$RUNNER_TEMP/values.json" |
@@ -175,6 +229,7 @@ jobs:
       # Matrix looks its login up as it starts, and stops if it can't. The real one is Pocket ID on the home server,
       # which this shouldn't depend on: with that down, every pull request here would wait for minutes, the fix's too.
       - name: Give Matrix a login that isn't on the home server
+        if: matrix.apps == 'apps'
         run: |
           docker exec "$CLUSTER" kubectl set env deployment/matrix --namespace home \
             CONTINUWUITY_OAUTH__OIDC__DISCOVERY_URL=https://accounts.google.com

@@ -1,6 +1,7 @@
 # cluster
 
-What runs on the k3s cluster. Argo CD applies `main` as soon as it changes, so merging is deploying.
+What runs on the k3s clusters: the home server's, which the folders below are for, and [production's](#production).
+Argo CD applies `main` as soon as it changes, so merging is deploying.
 
 - `root.yaml`: the Argo CD Application that deploys everything in `apps/`. Applied by hand, once.
 - `apps/`: one Argo CD Application per app, each naming the folder its manifests are in, here or in
@@ -12,6 +13,26 @@ What runs on the k3s cluster. Argo CD applies `main` as soon as it changes, so m
 - `logs/`: Fluent Bit, which sends every pod's log to VictoriaLogs. `config/` is its own configuration, not manifests.
 
 - `traefik/`: what Traefik, the way in to all of it, needs besides its chart (`apps/traefik.yaml`).
+- `prod/`: production's cluster, below.
+
+## Production
+
+Countdown's production runs on a cluster of its own, on its Oracle host (the node `countdown-prod`), with an Argo CD of
+its own that follows `main` too. `prod/` has what that one deploys:
+
+- `prod/root.yaml`: its Application for everything in `prod/apps`. Applied by hand, once, on that cluster:
+  `kubectl apply -f prod/root.yaml`.
+- `prod/apps/`: its Applications: External Secrets, Traefik, the log collector (`logs/`, unchanged) and countdown.
+- `prod/countdown/`: countdown as production runs it, which is `countdown/` with the differences its
+  `kustomization.yaml` lists: the addresses on countdown.run, the paths in OpenBao (`secrets.yaml`), the node, no
+  viewers and no Matrix. It also has the versions that run there, which are production's own.
+- `prod/traefik/`: `traefik/` without the Cloudflare token. Production's Traefik gets a certificate for each address by
+  answering Let's Encrypt on port 443.
+
+So a change to `countdown/`, `logs/` or `traefik/` reaches both clusters when it's merged. One that names something of
+dev's (an address, a path in OpenBao, the host) needs a line in `prod/countdown/kustomization.yaml` as well, and the
+Lint check fails until it has one. A Secret from a path of production's own goes in `prod/countdown/secrets.yaml`, and
+the role that reads it in cloud-stack is `k3s-prod-countdown`.
 
 ## Addresses
 

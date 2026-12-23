@@ -1,0 +1,24 @@
+# Countdown: dev's manifests (countdown/) with production's differences (prod/countdown).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: countdown
+  namespace: argocd
+  finalizers:
+    # Deleting this file removes what it deployed too.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/nvor-labs/cluster.git
+    targetRevision: main
+    path: prod/countdown
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: countdown
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

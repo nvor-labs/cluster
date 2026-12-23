@@ -1,0 +1,267 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Production's countdown: dev's (countdown/), with the differences below and nothing else. A change to countdown/
+# reaches both, so one that names something of dev's (an address, a path in OpenBao, its host) needs its line here: the
+# Lint check fails until it has one.
+resources:
+  - ../../countdown
+
+# The releases that run here: one version for each repository's images. Promoting a release moves them.
+images:
+  # countdown-server's
+  - name: ghcr.io/nvor-labs/countdown-server
+    newTag: v3.160.0
+  - name: ghcr.io/nvor-labs/countdown-server-fluent-bit
+    newTag: v3.160.0
+  - name: ghcr.io/nvor-labs/countdown-server-victoria-metrics
+    newTag: v3.160.0
+  # countdown's
+  - name: ghcr.io/nvor-labs/countdown-provider-bikes
+    newTag: v2.100.0
+  - name: ghcr.io/nvor-labs/countdown-providers
+    newTag: v2.100.0
+  - name: ghcr.io/nvor-labs/countdown-renderer
+    newTag: v2.100.0
+
+# Only for `replacements` below to read: it isn't applied.
+configMapGenerator:
+  - name: domain
+    literals:
+      - tld=run
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        config.kubernetes.io/local-config: "true"
+
+# Every address is under countdown.run: in each of dev's, what follows `countdown.` becomes `run`.
+replacements:
+  - source:
+      kind: ConfigMap
+      name: domain
+      fieldPath: data.tld
+    targets:
+      - select:
+          kind: Ingress
+        fieldPaths:
+          - spec.rules.*.host
+        options:
+          delimiter: countdown.
+          index: 1
+
+patches:
+  # The Secrets, from production's paths in OpenBao.
+  - path: secrets.yaml
+
+  # The one node here. Every Deployment gets it, so that one dev pins to its own host can't be missed.
+  - target:
+      kind: Deployment
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              kubernetes.io/hostname: countdown-prod
+
+  # The server: no banner saying it isn't production, its own addresses, no Matrix (it can't reach the homeserver)
+  # and no viewer of the database.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: countdown-server
+      spec:
+        template:
+          spec:
+            containers:
+              - name: countdown-server
+                env:
+                  - name: ENVIRONMENT
+                    value: prod
+                  - name: SITE_URL
+                    value: https://app.countdown.run
+                  - name: SPOTIFY_REDIRECT_URI
+                    value: https://app.countdown.run/auth/spotify/callback
+                  - name: POCKET_ID_URL
+                    value: https://id.countdown.run
+                  - name: MATRIX_URL
+                    $patch: delete
+                  - name: DB_VIEWER
+                    value: "false"
+              - name: db-viewer
+                $patch: delete
+  - patch: |
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: db-viewer
+      $patch: delete
+
+  # Nor one of Redis.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: redis-viewer
+      $patch: delete
+  - patch: |
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: redis-viewer
+      $patch: delete
+
+  # So their addresses go: the first two of this Ingress, which fails to build if they no longer are.
+  - target:
+      kind: Ingress
+      name: viewers
+    patch: |
+      - op: test
+        path: /spec/rules/0/host
+        value: db.countdown.build
+      - op: remove
+        path: /spec/rules/0
+      - op: test
+        path: /spec/rules/0/host
+        value: redis.countdown.build
+      - op: remove
+        path: /spec/rules/0
+
+  # The login, at its own addresses and without the viewers' rules.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: pocket-id
+      spec:
+        template:
+          spec:
+            containers:
+              - name: pocket-id
+                env:
+                  - name: APP_URL
+                    value: https://id.countdown.run
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: tinyauth
+      spec:
+        template:
+          spec:
+            containers:
+              - name: tinyauth
+                env:
+                  - name: TINYAUTH_APPURL
+                    value: https://tauth.countdown.run
+                  - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_AUTHURL
+                    value: https://id.countdown.run/authorize
+                  - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_TOKENURL
+                    value: https://id.countdown.run/api/oidc/token
+                  - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_USERINFOURL
+                    value: https://id.countdown.run/api/oidc/userinfo
+                  - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_REDIRECTURL
+                    value: https://tauth.countdown.run/api/oauth/callback/pocketid
+                  - name: TINYAUTH_APPS_COUNTDOWN_CONFIG_DOMAIN
+                    value: app.countdown.run
+                  - name: TINYAUTH_APPS_LOGS_CONFIG_DOMAIN
+                    value: logs.countdown.run
+                  - name: TINYAUTH_APPS_METRICS_CONFIG_DOMAIN
+                    value: metrics.countdown.run
+                  - name: TINYAUTH_APPS_DB_CONFIG_DOMAIN
+                    $patch: delete
+                  - name: TINYAUTH_APPS_DB_OAUTH_GROUPS
+                    $patch: delete
+                  - name: TINYAUTH_APPS_DB_OAUTH_WHITELIST
+                    $patch: delete
+                  - name: TINYAUTH_APPS_REDIS_CONFIG_DOMAIN
+                    $patch: delete
+                  - name: TINYAUTH_APPS_REDIS_OAUTH_GROUPS
+                    $patch: delete
+                  - name: TINYAUTH_APPS_REDIS_OAUTH_WHITELIST
+                    $patch: delete
+
+  # Where the bare domain and the screens' old address send people.
+  - patch: |
+      apiVersion: traefik.io/v1alpha1
+      kind: Middleware
+      metadata:
+        name: to-app
+      spec:
+        redirectRegex:
+          replacement: https://app.countdown.run/
+
+  # What the pairing screen tells people to visit.
+  - patch: |
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: render-worker
+      spec:
+        template:
+          spec:
+            containers:
+              - name: countdown
+                env:
+                  - name: COUNTDOWN_APP_HOST
+                    value: app.countdown.run
+                  - name: COUNTDOWN_SITE_NAME
+                    value: countdown.run
+
+  # Devi, on dev's host, reads Mosquitto over the tailnet: its outside port is 1883 of this host's Tailscale address,
+  # which nothing off the tailnet can reach.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: mosquitto
+      spec:
+        template:
+          spec:
+            containers:
+              - name: mosquitto
+                ports:
+                  - containerPort: 1884
+                    hostIP: 100.106.141.61
+                    hostPort: 1883
+
+  # Nothing of countdown's is left in Docker on this host to send logs and metrics, so there are no ports on it for
+  # that and no way in from its networks. The server's port there stays: countdown-server's deploys look for it.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: victoria-logs
+      spec:
+        template:
+          spec:
+            containers:
+              - name: victoria-logs
+                ports:
+                  - containerPort: 9428
+                    hostIP: null
+                    hostPort: null
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: victoria-metrics
+      spec:
+        template:
+          spec:
+            containers:
+              - name: victoria-metrics
+                ports:
+                  - containerPort: 8428
+                    hostIP: null
+                    hostPort: null
+  - patch: |
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: victoria-docker
+      $patch: delete
