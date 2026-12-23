@@ -4,6 +4,9 @@ name: Bump
 # published: it opens a pull request that moves their versions in the app's kustomization.yaml. Nothing merges it but a
 # person, and then Argo CD does the rest. A newer release takes over the pull request of one still waiting.
 #
+# Production has a cluster of its own, with its versions under prod/. A promotion there calls this with `cluster: prod`,
+# and gets a pull request of its own, so it never takes over one that is waiting for dev.
+#
 # The caller passes a fine-grained PAT with Contents and Pull requests read and write on this repository: a pull request
 # made with GitHub's own token starts no workflows, so its checks would never run.
 on:
@@ -25,6 +28,10 @@ on:
         description: The caller's GitHub environment to record the deployment in, once the pull request is open
         type: string
         required: true
+      cluster:
+        description: The cluster whose versions to move, where it isn't the home server's. prod is the only other one
+        type: string
+        default: ""
     secrets:
       token:
         required: true
@@ -44,6 +51,7 @@ jobs:
       APP: ${{ inputs.app }}
       IMAGES: ${{ inputs.images }}
       TAG: ${{ inputs.tag }}
+      CLUSTER: ${{ inputs.cluster }}
       GH_TOKEN: ${{ secrets.token }}
       GH_REPO: nvor-labs/cluster
     steps:
@@ -58,7 +66,10 @@ jobs:
         shell: bash
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a release: $TAG"; exit 1; }
-          file="$APP/kustomization.yaml"
+          [[ "$CLUSTER" =~ ^([a-z0-9]+(-[a-z0-9]+)*)?$ ]] || { echo "::error::Not a cluster: $CLUSTER"; exit 1; }
+          # Another cluster's folders are under one with its name.
+          file="${CLUSTER:+$CLUSTER/}$APP/kustomization.yaml"
+          [ -f "$file" ] || { echo "::error::There is no $file"; exit 1; }
           for image in $IMAGES; do
             grep -qxF "  - name: $image" "$file" || { echo "::error::$file has no image $image"; exit 1; }
             sed -i "\|^  - name: $image\$|{n;s|newTag: .*|newTag: $TAG|}" "$file"
@@ -69,8 +80,8 @@ jobs:
           fi
 
           name="${GITHUB_REPOSITORY#*/}"
-          branch="bump/$name"
-          title="Move $name to $TAG"
+          branch="bump/$name${CLUSTER:+-$CLUSTER}"
+          title="Move $name to $TAG${CLUSTER:+ on $CLUSTER}"
           body="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
