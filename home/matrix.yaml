@@ -137,3 +137,23 @@ spec:
         - name: config
           configMap:
             name: element-web
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: matrix
+spec:
+  selector:
+    app: matrix
+  ports:
+    - port: 8008
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: element
+spec:
+  selector:
+    app: element
+  ports:
+    - port: 8080

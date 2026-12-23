@@ -81,10 +81,10 @@ jobs:
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
             --volume /var/run/docker.sock:/var/run/docker.sock --hostname nikolai-server \
-            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
+            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb
 
-      # The add-ons are Traefik (installed by two Helm jobs), CoreDNS, the local-path provisioner and metrics-server.
-      # Waiting for them means manifests can rely on them, such as an IngressRoute or a local-path volume. Until the
+      # The add-ons are CoreDNS, the local-path provisioner and metrics-server. As on the real one, its own Traefik is
+      # off. Waiting for them means manifests can rely on them, such as a local-path volume. Until the
       # API server is up and they exist, `kubectl wait` fails straight away, so this retries it.
       - name: Wait for k3s and its bundled add-ons
         timeout-minutes: 5
@@ -92,7 +92,6 @@ jobs:
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           until
             kubectl wait --for=condition=Ready node --all --timeout=10s &&
-              kubectl wait --for=condition=Complete job --all --namespace kube-system --timeout=10s &&
               kubectl wait --for=condition=Available deployment --all --namespace kube-system --timeout=10s
           do
             sleep 5
@@ -119,7 +118,7 @@ jobs:
             /var/lib/docker/volumes/{victoria_logs,victoria_metrics,pocket_id,home_n8n}_data/_data
           docker exec "$CLUSTER" chown 65532:65532 /var/lib/docker/volumes/pocket_id_data/_data
           docker exec "$CLUSTER" mkdir -p /run/dbus /srv/backups/{pocket-id,timemachine} \
-            /srv/appdata/{homeassistant,continuwuity,pocket-id/data} \
+            /srv/appdata/{homeassistant,continuwuity,pocket-id/data} /srv/{sites,releases} \
             /srv/appdata/{beszel/{data,agent,socket},timemachine/samba-{lib,cache}}
           docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
             /var/lib/docker/volumes/home_n8n_data/_data
@@ -141,8 +140,6 @@ jobs:
                 --repo "$(field .spec.source.repoURL)" --version "$(field .spec.source.targetRevision)" \
                 --namespace "$namespace" --values "$RUNNER_TEMP/values.json" |
                 kubectl apply --server-side --namespace "$namespace" --filename -
-              kubectl wait --for=condition=Available deployment --all --namespace "$namespace" \
-                --timeout=180s < /dev/null
             done
 
       # As Argo CD does for each Application with a folder: builds it with Kustomize and applies that, into its

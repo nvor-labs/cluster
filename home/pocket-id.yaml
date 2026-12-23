@@ -126,3 +126,13 @@ spec:
           hostPath:
             path: /srv/backups/pocket-id
             type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pocket-id
+spec:
+  selector:
+    app: pocket-id
+  ports:
+    - port: 1411

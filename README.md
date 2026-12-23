@@ -8,9 +8,28 @@ What runs on the k3s cluster. Argo CD applies `main` as soon as it changes, so m
 - `countdown/`: countdown's manifests, in the namespace `countdown`. `kustomization.yaml` has the versions that run.
 - `devices/`: offers the host's devices, for VPNs and transcoding, to the pods that ask for one.
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
-  Matrix, Beszel, Time Machine, the GitHub dashboard, n8n, the passport watcher and the DNS record. Caddy, in
-  [home-stack](https://github.com/nvor-labs/home-stack), has their routes.
+  Matrix, Beszel, Time Machine, the GitHub dashboard, n8n, the passport watcher, the static sites and the DNS record.
 - `logs/`: Fluent Bit, which sends every pod's log to VictoriaLogs. `config/` is its own configuration, not manifests.
+
+- `traefik/`: what Traefik, the way in to all of it, needs besides its chart (`apps/traefik.yaml`).
+
+## Addresses
+
+An app is served at an address by an Ingress in its folder, which names its Service. Certificates cover any name on
+vorkinn.org and countdown.build, so there's nothing to do for those, nor for DNS on vorkinn.org.
+
+To put it behind a login, give the Ingress the middleware `<namespace>-login@kubernetescrd`. On vorkinn.org it needs
+annotations with the group that may use it as well, or no one gets in:
+
+```yaml
+annotations:
+  traefik.ingress.kubernetes.io/router.middlewares: home-login@kubernetescrd
+  tinyauth.apps.myapp.oauth.groups: admins
+  tinyauth.apps.myapp.oauth.whitelist: /.*/
+```
+
+`myapp` is the first part of the address, `myapp.vorkinn.org`. On countdown.build the groups are in
+`countdown/login.yaml`.
 
 ## Releases
 

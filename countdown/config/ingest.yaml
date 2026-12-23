@@ -1,0 +1,12 @@
+users:
+  - bearer_token: "%{LOGS_INGEST_TOKEN}"
+    url_map:
+      - src_paths:
+          - /insert/.*
+        url_prefix: http://victoria-logs:9428/
+      - src_paths:
+          - /api/v1/write
+          - /api/v1/import
+          - /api/v1/import/.*
+          - /influx/.*
+        url_prefix: http://victoria-metrics:8428/

@@ -46,3 +46,13 @@ spec:
           resources:
             requests:
               memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: github-dashboard
+spec:
+  selector:
+    app: github-dashboard
+  ports:
+    - port: 8080

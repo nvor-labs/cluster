@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyrics Timer</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70;
+    --line: #e2e0db; --accent: #d6336c; --accent-text: #ffffff; --rec: #e03131;
+    --field: #fbfaf8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --card: #1e1e22; --text: #ececef; --muted: #9a9aa2;
+      --line: #303036; --accent: #f06595; --accent-text: #141416; --rec: #ff6b6b;
+      --field: #17171a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px; margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=text], input[type=number], select, textarea {
+    font: inherit; color: var(--text); background: var(--field);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  #url { flex: 1 1 260px; min-width: 0; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; padding: 8px 14px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .player-wrap { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; margin-top: 12px; }
+  .player-wrap > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .placeholder { display: grid; place-items: center; color: #888; }
+  .status-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .rec { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .rec.on { color: var(--rec); }
+  .rec.on .dot { background: var(--rec); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  #clock { font-variant-numeric: tabular-nums; color: var(--muted); }
+  #interim { min-height: 1.5em; color: var(--muted); font-style: italic; margin-top: 8px; }
+  #msg { color: var(--muted); margin-top: 8px; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .settings .check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 15px; }
+  .cues-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .cues-head h2 { font-size: 17px; margin: 0; }
+  .cue {
+    display: grid; grid-template-columns: auto 96px 96px 1fr auto; gap: 8px; align-items: start;
+    padding: 8px; border-radius: 8px; border: 1px solid transparent;
+  }
+  .cue.active { border-color: var(--accent); }
+  .cue input { width: 100%; font-variant-numeric: tabular-nums; padding: 6px 8px; }
+  .cue textarea { width: 100%; resize: vertical; min-height: 36px; padding: 6px 8px; }
+  .cue button { padding: 6px 10px; }
+  .num { color: var(--muted); font-size: 12px; padding-top: 9px; width: 22px; text-align: right; }
+  .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+  @media (max-width: 620px) {
+    .cue { grid-template-columns: 1fr 1fr auto; }
+    .cue .num { display: none; }
+    .cue textarea { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lyrics Timer</h1>
+  <p class="sub">Paste a YouTube link, press play and sing along. Only your microphone is transcribed, timed against the video.</p>
+
+  <section class="card">
+    <div class="row">
+      <input id="url" type="text" placeholder="YouTube link or video ID" autocomplete="off">
+      <button id="load" class="primary">Load video</button>
+    </div>
+    <div class="player-wrap">
+      <div class="placeholder" id="placeholder">No video loaded</div>
+      <div id="player"></div>
+    </div>
+    <div class="status-bar">
+      <span class="rec" id="rec"><span class="dot"></span><span id="recLabel">Not recording</span></span>
+      <span id="clock">0:00.0</span>
+    </div>
+    <div id="interim"></div>
+    <div id="msg"></div>
+  </section>
+
+  <section class="card">
+    <div class="settings">
+      <label class="check"><input type="checkbox" id="arm" checked> Record while video plays</label>
+      <label>Language
+        <select id="lang">
+          <option value="en-GB">English (UK)</option>
+          <option value="en-US">English (US)</option>
+          <option value="nb-NO">Norwegian (Bokmål)</option>
+          <option value="es-ES">Spanish</option>
+          <option value="fr-FR">French</option>
+          <option value="de-DE">German</option>
+          <option value="it-IT">Italian</option>
+          <option value="pt-BR">Portuguese (Brazil)</option>
+          <option value="sv-SE">Swedish</option>
+          <option value="da-DK">Danish</option>
+        </select>
+      </label>
+      <label>Latency compensation (seconds, new lines)
+        <input type="number" id="comp" step="0.05" min="0" value="0.4">
+      </label>
+      <label>Shift all lines (seconds)
+        <span class="row"><input type="number" id="shiftBy" step="0.05" value="-0.1" style="flex:1;min-width:0"><button id="shiftBtn">Apply</button></span>
+      </label>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="cues-head">
+      <h2 id="count">Lines</h2>
+      <div class="row">
+        <button id="addLine">Add line here</button>
+        <button id="clear">Clear</button>
+        <button id="download" class="primary">Download .srt</button>
+      </div>
+    </div>
+    <div id="cues"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const STORE = 'lyrics-timer-v1';
+
+  let player = null, apiReady = false;
+  let recognition = null, session = null, listening = false;
+  let cues = [];
+
+  // ---------- persistence (per-browser convenience only) ----------
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({
+        cues, url: $('#url').value, lang: $('#lang').value, comp: $('#comp').value
+      }));
+    } catch (e) {}
+  }
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STORE) || 'null');
+      if (!d) return;
+      cues = Array.isArray(d.cues) ? d.cues : [];
+      $('#url').value = d.url || '';
+      if (d.lang) $('#lang').value = d.lang;
+      if (d.comp != null) $('#comp').value = d.comp;
+    } catch (e) {}
+  }
+
+  // ---------- helpers ----------
+  const msg = t => { $('#msg').textContent = t || ''; };
+  const now = () => (player && player.getCurrentTime) ? player.getCurrentTime() : 0;
+  const comp = () => Math.max(0, parseFloat($('#comp').value) || 0);
+
+  function fmt(t) {
+    t = Math.max(0, t);
+    const m = Math.floor(t / 60), s = t - m * 60;
+    return `${m}:${s.toFixed(3).padStart(6, '0')}`;
+  }
+  function parseTime(str) {
+    str = String(str).trim().replace(',', '.');
+    if (!str) return NaN;
+    const parts = str.split(':').map(Number);
+    if (parts.some(isNaN)) return NaN;
+    return parts.reduce((acc, p) => acc * 60 + p, 0);
+  }
+  function srtTime(t) {
+    const ms = Math.round(Math.max(0, t) * 1000);
+    const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000);
+    const s = Math.floor(ms % 60000 / 1000), r = ms % 1000;
+    const p = n => String(n).padStart(2, '0');
+    return `${p(h)}:${p(m)}:${p(s)},${String(r).padStart(3, '0')}`;
+  }
+  function parseId(s) {
+    s = s.trim();
+    if (/^[\w-]{11}$/.test(s)) return s;
+    try {
+      const u = new URL(s);
+      if (u.hostname.includes('youtu.be')) return u.pathname.slice(1, 12);
+      if (u.searchParams.get('v')) return u.searchParams.get('v');
+      const m = u.pathname.match(/\/(shorts|embed|live)\/([\w-]{11})/);
+      if (m) return m[2];
+    } catch (e) {}
+    return null;
+  }
+
+  // ---------- YouTube ----------
+  window.onYouTubeIframeAPIReady = () => {
+    apiReady = true;
+    if ($('#url').value) loadVideo();
+  };
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+
+  function loadVideo() {
+    const id = parseId($('#url').value);
+    if (!id) return msg("That doesn't look like a YouTube link.");
+    if (!apiReady) return msg('Player is still loading, try again in a second.');
+    stopListening();
+    $('#placeholder').style.display = 'none';
+    if (player) {
+      player.cueVideoById(id);
+    } else {
+      player = new YT.Player('player', {
+        videoId: id,
+        playerVars: { playsinline: 1, rel: 0 },
+        events: {
+          onStateChange: onPlayerState,
+          onError: () => msg("This video can't be played here (some block embedding). Try another upload of the song.")
+        }
+      });
+    }
+    save();
+    msg('Press play on the video to start.');
+  }
+
+  function onPlayerState(e) {
+    const S = YT.PlayerState;
+    if (e.data === S.PLAYING) startListening();
+    else if (e.data === S.PAUSED || e.data === S.ENDED) stopListening();
+  }
+
+  // ---------- speech recognition (microphone only) ----------
+  function setRec(on) {
+    $('#rec').classList.toggle('on', on);
+    $('#recLabel').textContent = on ? 'Recording mic' : 'Not recording';
+    if (!on) $('#interim').textContent = '';
+  }
+
+  function flush(sess, end) {
+    if (sess.pendingStart !== null && sess.interim) {
+      addCue(sess.pendingStart, end, sess.interim);
+    }
+    sess.pendingStart = null;
+    sess.interim = '';
+  }
+
+  function startListening() {
+    if (!$('#arm').checked || listening) return;
+    if (!SR) return msg("Speech recognition isn't supported in this browser. Use Chrome or Edge.");
+
+    const rec = new SR();
+    const sess = { pendingStart: null, interim: '', stopAt: null };
+    rec.lang = $('#lang').value;
+    rec.continuous = true;
+    rec.interimResults = true;
+
+    rec.onresult = e => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        const text = r[0].transcript.trim();
+        if (!text) continue;
+        const t = sess.stopAt ?? now();
+        if (sess.pendingStart === null) sess.pendingStart = t - comp();
+        if (r.isFinal) {
+          addCue(sess.pendingStart, t - comp(), text);
+          sess.pendingStart = null;
+          sess.interim = '';
+        } else {
+          sess.interim = text;
+        }
+      }
+      if (rec === recognition) $('#interim').textContent = sess.interim;
+    };
+
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        listening = false;
+        setRec(false);
+        msg('Microphone access was blocked. Allow it in the address bar and press play again.');
+      } else if (e.error === 'network') {
+        msg('Speech recognition needs an internet connection.');
+      }
+    };
+
+    rec.onend = () => {
+      // Chrome ends sessions on its own every so often; keep going while playing.
+      flush(sess, (sess.stopAt ?? now()) - comp());
+      if (rec === recognition && listening) {
+        try { rec.start(); } catch (e) {}
+      }
+    };
+
+    recognition = rec;
+    session = sess;
+    listening = true;
+    try { rec.start(); } catch (e) {}
+    setRec(true);
+    msg('');
+  }
+
+  function stopListening() {
+    if (!listening) return;
+    listening = false;
+    if (session) session.stopAt = now();
+    try { recognition.stop(); } catch (e) {}
+    setRec(false);
+  }
+
+  // ---------- cues ----------
+  function sortCues() { cues.sort((a, b) => a.start - b.start); }
+
+  function addCue(start, end, text) {
+    start = Math.max(0, start);
+    end = Math.max(end, start + 0.5);
+    cues.push({ start, end, text });
+    sortCues();
+    render();
+    save();
+  }
+
+  function render() {
+    const box = $('#cues');
+    box.innerHTML = '';
+    $('#count').textContent = cues.length ? `Lines (${cues.length})` : 'Lines';
+    if (!cues.length) {
+      box.innerHTML = '<div class="empty">Lines you sing will appear here.</div>';
+      return;
+    }
+    cues.forEach((c, i) => {
+      const row = document.createElement('div');
+      row.className = 'cue';
+      row.dataset.i = i;
+      row.innerHTML = `
+        <span class="num">${i + 1}</span>
+        <input type="text" class="t-start" value="${fmt(c.start)}" title="Start">
+        <input type="text" class="t-end" value="${fmt(c.end)}" title="End">
+        <textarea rows="1"></textarea>
+        <span class="row" style="flex-wrap:nowrap">
+          <button class="seek" title="Play from here">▶</button>
+          <button class="del" title="Delete">✕</button>
+        </span>`;
+      row.querySelector('textarea').value = c.text;
+
+      const timeField = (sel, key) => {
+        const el = row.querySelector(sel);
+        el.addEventListener('change', () => {
+          const v = parseTime(el.value);
+          if (isNaN(v)) { el.value = fmt(c[key]); return; }
+          c[key] = Math.max(0, v);
+          sortCues(); render(); save();
+        });
+      };
+      timeField('.t-start', 'start');
+      timeField('.t-end', 'end');
+      row.querySelector('textarea').addEventListener('input', e => { c.text = e.target.value; save(); });
+      row.querySelector('.seek').addEventListener('click', () => {
+        if (!player) return;
+        player.seekTo(c.start, true);
+        player.playVideo();
+      });
+      row.querySelector('.del').addEventListener('click', () => {
+        cues.splice(i, 1); render(); save();
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function toSrt() {
+    return cues
+      .filter(c => c.text.trim())
+      .map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(Math.max(c.end, c.start + 0.1))}\n${c.text.trim()}\n`)
+      .join('\n');
+  }
+
+  function download() {
+    if (!cues.some(c => c.text.trim())) return msg('Nothing to download yet.');
+    let name = 'lyrics';
+    try {
+      const title = player && player.getVideoData && player.getVideoData().title;
+      if (title) name = title.replace(/[\\/:*?"<>|]+/g, '').trim() || name;
+    } catch (e) {}
+    const blob = new Blob([toSrt()], { type: 'application/x-subrip' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name}.srt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ---------- live clock + current line highlight ----------
+  setInterval(() => {
+    if (!player || !player.getCurrentTime) return;
+    const t = now();
+    $('#clock').textContent = fmt(t).slice(0, -2);
+    document.querySelectorAll('.cue').forEach(row => {
+      const c = cues[row.dataset.i];
+      row.classList.toggle('active', !!c && t >= c.start && t <= c.end);
+    });
+  }, 200);
+
+  // ---------- wiring ----------
+  $('#load').addEventListener('click', loadVideo);
+  $('#url').addEventListener('keydown', e => { if (e.key === 'Enter') loadVideo(); });
+  $('#lang').addEventListener('change', () => {
+    save();
+    if (listening) { stopListening(); startListening(); }
+  });
+  $('#comp').addEventListener('change', save);
+  $('#arm').addEventListener('change', () => {
+    if (!$('#arm').checked) stopListening();
+    else if (player && player.getPlayerState && player.getPlayerState() === YT.PlayerState.PLAYING) startListening();
+  });
+  $('#shiftBtn').addEventListener('click', () => {
+    const d = parseFloat($('#shiftBy').value) || 0;
+    cues.forEach(c => { c.start = Math.max(0, c.start + d); c.end = Math.max(c.start, c.end + d); });
+    render(); save();
+  });
+  $('#addLine').addEventListener('click', () => {
+    const t = now();
+    cues.push({ start: t, end: t + 2, text: '' });
+    sortCues(); render(); save();
+  });
+  $('#clear').addEventListener('click', () => {
+    if (cues.length && !confirm('Delete all lines?')) return;
+    cues = []; render(); save();
+  });
+  $('#download').addEventListener('click', download);
+
+  load();
+  render();
+})();
+</script>
+</body>
+</html>

@@ -2,6 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
+  - ingest.yaml
+  - ingress.yaml
   - login.yaml
   - mosquitto.yaml
   - network-policies.yaml
@@ -12,6 +14,7 @@ resources:
   - secrets.yaml
   - server.yaml
   - victoria.yaml
+  - wizard.yaml
 
 # The releases that run: one version for each repository's images.
 images:
@@ -30,7 +33,29 @@ images:
   - name: ghcr.io/nvor-labs/countdown-renderer
     newTag: v2.100.0
 
+# A change to one of these restarts what uses it.
+configMapGenerator:
+  - name: ingest
+    files:
+      - config/ingest.yaml
+  - name: wizard
+    files:
+      - config/Caddyfile
+
 patches:
+  # Kubernetes would otherwise give each pod variables named after the Services, and some apps read theirs as settings,
+  # Tinyauth among them.
+  - target:
+      kind: Deployment
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            enableServiceLinks: false
   # The providers and the renderers only talk to Redis and the network, so they get a read-only filesystem (but for a
   # /tmp in memory) and no privileges.
   - target:

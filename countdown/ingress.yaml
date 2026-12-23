@@ -1,0 +1,517 @@
+# What's served at each address. Behind `login`, only who Tinyauth lets in: login.yaml has the group for each address.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: login
+spec:
+  forwardAuth:
+    address: http://tinyauth.countdown.svc.cluster.local:3000/api/auth/traefik
+    authResponseHeaders:
+      - Remote-User
+      - Remote-Name
+      - Remote-Email
+      - Remote-Groups
+      - Remote-Sub
+---
+# What has moved to the settings site, and the bare domain. A temporary redirect, so that browsers don't remember it.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: to-app
+spec:
+  redirectRegex:
+    regex: ^https://[^/]+/
+    replacement: https://app.countdown.build/
+---
+# Most answers to a screen's poll are 304s without a Content-Length, so an ESP32 reads until the connection closes. It
+# opens a new one for each poll anyway.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: close-connection
+spec:
+  headers:
+    customResponseHeaders:
+      Connection: close
+---
+# The settings site, and the phone wizards of the touchscreens.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: countdown-login@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: app.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /wizard/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: wizard
+                port:
+                  number: 8080
+---
+# Without a login: the page about it, where a phone signs one of a touchscreen's people in to Spotify, and the static
+# files.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app-public
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: app.countdown.build
+      http:
+        paths:
+          - path: /about
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /spotify/sign-in
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /spotify/sign-in/callback
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /static/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+---
+# The server's internal API is for the providers only. The wizards' web server answers 404 here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app-internal
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: app.countdown.build
+      http:
+        paths:
+          - path: /internal
+            pathType: Exact
+            backend:
+              service:
+                name: wizard
+                port:
+                  number: 8080
+          - path: /internal/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: wizard
+                port:
+                  number: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: apex
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: countdown-to-app@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+    - host: www.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+---
+# The screens' API, which takes each screen's own secret. Nothing else is served at api.countdown.build.
+# auth.countdown.build is its old name, for the boards that were flashed with it, and sends the rest to the settings
+# site. Remove it once no board calls it.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: screens
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: api.countdown.build
+      http:
+        paths:
+          - path: /api/config
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/devices/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/backgrounds/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/stops/search
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/stops/near
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/places/search
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/places/here
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/postcodes/lookup
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/postcodes/near
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/status/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+    - host: auth.countdown.build
+      http:
+        paths:
+          - path: /api/config
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/devices/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/backgrounds/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/stops/search
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/stops/near
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/places/search
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/places/here
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/postcodes/lookup
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/postcodes/near
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/status/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: screens-frame
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: countdown-close-connection@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: api.countdown.build
+      http:
+        paths:
+          - path: /api/frame
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/frame/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+    - host: auth.countdown.build
+      http:
+        paths:
+          - path: /api/frame
+            pathType: Exact
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          - path: /api/frame/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: legacy
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: countdown-to-app@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: auth.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pocket-id
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: id.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: pocket-id
+                port:
+                  number: 1411
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tinyauth
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: tauth.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tinyauth
+                port:
+                  number: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: viewers
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: countdown-login@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: db.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: db-viewer
+                port:
+                  number: 8080
+    - host: redis.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: redis-viewer
+                port:
+                  number: 5540
+    - host: logs.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: victoria-logs
+                port:
+                  number: 9428
+    - host: metrics.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: victoria-metrics
+                port:
+                  number: 8428
+---
+# Machines send their logs and metrics here, with a token (ingest.yaml).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ingest
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: logs.countdown.build
+      http:
+        paths:
+          - path: /insert/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427
+    - host: metrics.countdown.build
+      http:
+        paths:
+          - path: /api/v1/write
+            pathType: Exact
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427
+          - path: /api/v1/import
+            pathType: Exact
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427
+          - path: /api/v1/import/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427
+          - path: /influx/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427
