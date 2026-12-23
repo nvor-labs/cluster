@@ -53,6 +53,8 @@ spec:
               set -eu
               umask 077
               cd /mosquitto/config
+              # From before a restart: mosquitto_passwd won't write over it.
+              rm -f passwords
               [ -n "$MQTT_PASSWORD" ] && [ -n "$MQTT_TELEGRAF_PASSWORD" ] && [ -n "$MQTT_DEVI_PASSWORD" ] ||
                 { echo "a password is empty" >&2; exit 1; }
               printf '%s\n%s\n' "$MQTT_PASSWORD" "$MQTT_PASSWORD" |
