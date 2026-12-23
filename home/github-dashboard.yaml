@@ -1,0 +1,48 @@
+# The GitHub dashboard (https://github.com/nvorkinn/github-dashboard), at https://github.vorkinn.org, behind Tinyauth
+# but for the path GitHub's webhooks come in on. It keeps nothing on disk. kustomization.yaml has its version.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: github-dashboard
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: github-dashboard
+  template:
+    metadata:
+      labels:
+        app: github-dashboard
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: github-dashboard
+          image: ghcr.io/nvorkinn/github-dashboard
+          env:
+            - name: PUBLIC_URL
+              value: https://github.vorkinn.org
+          envFrom:
+            - secretRef:
+                name: github-dashboard
+          ports:
+            - containerPort: 8080
+              hostIP: 172.17.0.1
+              hostPort: 15105
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 128Mi

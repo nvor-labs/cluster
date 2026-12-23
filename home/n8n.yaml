@@ -1,0 +1,89 @@
+# n8n (workflow automation), at https://n8n.vorkinn.org, behind Tinyauth but for /webhook/, which has no login: what a
+# webhook returns is public. The workflows are the files in config/n8n. Each start imports and publishes them, keeping
+# the data they've stored, so a change made in n8n's own editor is lost at the next one.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: n8n
+  template:
+    metadata:
+      labels:
+        app: n8n
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      initContainers:
+        - name: import-workflows
+          image: docker.io/n8nio/n8n:3.8.0
+          command:
+            - sh
+            - -euc
+            - |
+              n8n import:workflow --separate --input=/workflows
+              for file in /workflows/*.json; do
+                n8n publish:workflow --id="$(node -p 'require(process.argv[1]).id' "$file")"
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /home/node/.n8n
+            - name: workflows
+              mountPath: /workflows
+      containers:
+        - name: n8n
+          image: docker.io/n8nio/n8n:3.8.0
+          env:
+            - name: N8N_HOST
+              value: n8n.vorkinn.org
+            - name: N8N_PROTOCOL
+              value: https
+            - name: WEBHOOK_URL
+              value: https://n8n.vorkinn.org/
+            - name: N8N_PROXY_HOPS
+              value: "1"
+            - name: N8N_DIAGNOSTICS_ENABLED
+              value: "false"
+            - name: N8N_PERSONALIZATION_ENABLED
+              value: "false"
+            # Workflows may read their settings from the environment ($env).
+            - name: N8N_BLOCK_ENV_ACCESS_IN_NODE
+              value: "false"
+            - name: GENERIC_TIMEZONE
+              value: Europe/London
+            - name: TZ
+              value: Europe/London
+          ports:
+            - containerPort: 5678
+              hostIP: 172.17.0.1
+              hostPort: 15106
+          readinessProbe:
+            httpGet:
+              path: /healthz/readiness
+              port: 5678
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /home/node/.n8n
+      volumes:
+        # Its database, with the owner's login, and its encryption key: the Docker volume it had in home-stack.
+        - name: data
+          hostPath:
+            path: /var/lib/docker/volumes/home_n8n_data/_data
+            type: Directory
+        - name: workflows
+          configMap:
+            name: n8n-workflows

@@ -4,18 +4,29 @@ kind: Kustomization
 resources:
   - beszel.yaml
   - cloudflare-ddns.yaml
+  - embassy-watcher.yaml
+  - github-dashboard.yaml
   - home-assistant.yaml
   - matrix.yaml
+  - n8n.yaml
   - network-policy.yaml
   - pocket-id.yaml
   - secrets.yaml
   - timemachine.yaml
+
+# The dashboard's release, which its release workflow moves (.github/workflows/bump.yml).
+images:
+  - name: ghcr.io/nvorkinn/github-dashboard
+    newTag: v1.50.0
 
 # A change to one of these restarts what uses it.
 configMapGenerator:
   - name: element-web
     files:
       - config.json=config/element-web.json
+  - name: n8n-workflows
+    files:
+      - config/n8n/nav-jobs.json
   # An empty file, which tells s6 in Time Machine's image not to start a service.
   - name: timemachine-down
     literals:

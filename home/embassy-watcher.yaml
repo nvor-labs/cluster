@@ -1,0 +1,48 @@
+# Watches the Norwegian Embassy in London's booking site for passport appointments, every 5 minutes, and alerts
+# Nikolai's phone through Home Assistant. It only looks, and never books. Its code is home-stack's passport/, whose
+# workflow publishes the image.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embassy-watcher
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: embassy-watcher
+  template:
+    metadata:
+      labels:
+        app: embassy-watcher
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: embassy-watcher
+          image: ghcr.io/nvor-labs/embassy-watcher:1.0.1
+          env:
+            # Home Assistant is on the host's network.
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: HA_URL
+              value: http://$(HOST_IP):8123
+            - name: HA_NOTIFY_SERVICE
+              value: mobile_app_nikolais_iphone
+            - name: TZ
+              value: Europe/London
+          envFrom:
+            - secretRef:
+                name: embassy-watcher
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 128Mi
