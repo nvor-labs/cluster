@@ -1,0 +1,113 @@
+# Beszel, at https://beszel.vorkinn.org: the server's and its Docker containers' load. Tinyauth's Remote-Email header
+# signs you in as the user with that email. The hub reaches its agent through a socket in a folder they share.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beszel
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: beszel
+  template:
+    metadata:
+      labels:
+        app: beszel
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: beszel
+          image: docker.io/henrygd/beszel:0.21.2
+          env:
+            - name: APP_URL
+              value: https://beszel.vorkinn.org
+            - name: TRUSTED_AUTH_HEADER
+              value: Remote-Email
+          ports:
+            - containerPort: 8090
+              hostIP: 172.17.0.1
+              hostPort: 15102
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8090
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 64Mi
+          volumeMounts:
+            - name: data
+              mountPath: /beszel_data
+            - name: socket
+              mountPath: /beszel_socket
+      volumes:
+        - name: data
+          hostPath:
+            path: /srv/appdata/beszel/data
+            type: Directory
+        - name: socket
+          hostPath:
+            path: /srv/appdata/beszel/socket
+            type: Directory
+---
+# On the host's network, for its real network interfaces. KEY is the hub's public key, so only the hub can connect.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beszel-agent
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: beszel-agent
+  template:
+    metadata:
+      labels:
+        app: beszel-agent
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      hostNetwork: true
+      containers:
+        - name: beszel-agent
+          image: docker.io/henrygd/beszel-agent:0.21.2
+          env:
+            - name: LISTEN
+              value: /beszel_socket/beszel.sock
+            - name: KEY
+              value: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOed75IIcIvDcmrQ99MYMg4DXwn3IwgCp1yDqMMt8FEM
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 32Mi
+          volumeMounts:
+            - name: docker
+              mountPath: /var/run/docker.sock
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/beszel-agent
+            - name: socket
+              mountPath: /beszel_socket
+      volumes:
+        - name: docker
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
+        - name: data
+          hostPath:
+            path: /srv/appdata/beszel/agent
+            type: Directory
+        - name: socket
+          hostPath:
+            path: /srv/appdata/beszel/socket
+            type: Directory

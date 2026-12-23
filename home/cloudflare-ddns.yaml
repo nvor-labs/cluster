@@ -1,0 +1,44 @@
+# Keeps the DNS records of vorkinn.org and everything under it on the home's public address, which changes now and then.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflare-ddns
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cloudflare-ddns
+  template:
+    metadata:
+      labels:
+        app: cloudflare-ddns
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: cloudflare-ddns
+          image: docker.io/favonia/cloudflare-ddns:1.18.0
+          env:
+            - name: DOMAINS
+              value: '*.vorkinn.org,vorkinn.org'
+            # DNS only: Caddy has the certificates.
+            - name: PROXIED
+              value: "false"
+            - name: IP6_PROVIDER
+              value: none
+          envFrom:
+            - secretRef:
+                name: cloudflare-ddns
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 16Mi

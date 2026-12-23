@@ -1,0 +1,62 @@
+# Home Assistant, at https://home.vorkinn.org, with a login of its own, as its phone app can't get past Tinyauth's. It's
+# on the host's network, to find devices at home; Caddy reaches it on the host's port 8123. A second one on the same
+# data stops at once.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: home-assistant
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: home-assistant
+  template:
+    metadata:
+      labels:
+        app: home-assistant
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      hostNetwork: true
+      # It saves its state as it stops.
+      terminationGracePeriodSeconds: 240
+      containers:
+        - name: home-assistant
+          image: docker.io/homeassistant/home-assistant:2026.12.3
+          env:
+            - name: TZ
+              value: Europe/London
+          readinessProbe:
+            tcpSocket:
+              port: 8123
+            timeoutSeconds: 5
+          securityContext:
+            # For the Bluetooth adapter: to bring it back when it stops answering, and to reach BlueZ over D-Bus, which
+            # the default AppArmor profile blocks.
+            capabilities:
+              add:
+                - NET_ADMIN
+                - NET_RAW
+            appArmorProfile:
+              type: Unconfined
+          resources:
+            requests:
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: dbus
+              mountPath: /run/dbus
+              readOnly: true
+      volumes:
+        - name: config
+          hostPath:
+            path: /srv/appdata/homeassistant
+            type: Directory
+        - name: dbus
+          hostPath:
+            path: /run/dbus
+            type: Directory
