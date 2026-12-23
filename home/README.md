@@ -39,11 +39,6 @@ with `!admin users issue-token`.
 
 Whoever may use its client in Pocket ID can make an account, so that client is limited to a group.
 
-## Voice
-
-Piper turns text into speech for Home Assistant, which has it as a Wyoming Protocol integration, at `127.0.0.1` and port
-10200. Nothing here turns speech into text.
-
 ## Time Machine
 
 On a Mac at home: System Settings > General > Time Machine > Add Backup Disk > TimeMachine. If it isn't there, connect
