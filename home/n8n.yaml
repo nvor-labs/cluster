@@ -46,7 +46,7 @@ spec:
               value: n8n.vorkinn.org
             - name: N8N_PROTOCOL
               value: https
-            - name: WEBHOOK_URL
+            - name: N8N_WEBHOOK_URL
               value: https://n8n.vorkinn.org/
             - name: N8N_PROXY_HOPS
               value: "1"
@@ -57,6 +57,10 @@ spec:
             # Workflows may read their settings from the environment ($env).
             - name: N8N_BLOCK_ENV_ACCESS_IN_NODE
               value: "false"
+            # In seconds, for one Code node. The default, 60, is too short for nav-jobs.json's first run, which reads 14
+            # days of NAV's feed.
+            - name: N8N_RUNNERS_TASK_TIMEOUT
+              value: "1800"
             - name: GENERIC_TIMEZONE
               value: Europe/London
             - name: TZ
