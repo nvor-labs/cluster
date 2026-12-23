@@ -25,7 +25,7 @@ spec:
           env:
             - name: DOMAINS
               value: '*.vorkinn.org,vorkinn.org'
-            # DNS only: Caddy has the certificates.
+            # DNS only: Traefik has the certificates.
             - name: PROXIED
               value: "false"
             - name: IP6_PROVIDER

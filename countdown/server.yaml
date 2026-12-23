@@ -1,9 +1,9 @@
 # countdown-server: the settings site and the screens' API. Its database is a SQLite file which only one server may have
 # open, so there is one replica, and an update stops the old pod before it starts the new one.
 #
-# Caddy is still in Docker Compose on nikolai-server. 172.17.0.1 is that host's address on Docker's own
-# network, which nothing off the host can reach: countdown-server's docker-compose.cluster.yml sends Caddy's requests to
-# the hostPorts on it, here and in the other files.
+# 172.17.0.1 is the host's address on Docker's own network, which nothing off the host can reach. What countdown-server
+# still runs in Docker there uses the hostPorts on it, in the other files. The one here is for its deploys: while it
+# answers, they refuse to start a second server.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -115,8 +115,6 @@ spec:
               exec sqlite_web --host 0.0.0.0 --port 8080 --no-browser --read-only /app/data/broker.db
           ports:
             - containerPort: 8080
-              hostIP: 172.17.0.1
-              hostPort: 15001
           securityContext:
             # Any user but root: it only reads the copy.
             runAsUser: 10001
@@ -142,7 +140,7 @@ spec:
             type: Directory
         - name: database-copy
           emptyDir: {}
-        # Docker's volumes. Caddy serves the phone wizards the server unpacks in the first.
+        # Docker's volumes. wizard.yaml serves the phone wizards the server unpacks in the first.
         - name: wizard
           hostPath:
             path: /var/lib/docker/volumes/countdown_wizard/_data

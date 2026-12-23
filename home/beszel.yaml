@@ -29,8 +29,6 @@ spec:
               value: Remote-Email
           ports:
             - containerPort: 8090
-              hostIP: 172.17.0.1
-              hostPort: 15102
           readinessProbe:
             httpGet:
               path: /api/health

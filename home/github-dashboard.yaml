@@ -30,8 +30,6 @@ spec:
                 name: github-dashboard
           ports:
             - containerPort: 8080
-              hostIP: 172.17.0.1
-              hostPort: 15105
           readinessProbe:
             httpGet:
               path: /healthz

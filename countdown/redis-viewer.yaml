@@ -52,8 +52,6 @@ spec:
               value: "false"
           ports:
             - containerPort: 5540
-              hostIP: 172.17.0.1
-              hostPort: 15002
           readinessProbe:
             httpGet:
               path: /api/health

@@ -1,5 +1,5 @@
 # Home Assistant, at https://home.vorkinn.org, with a login of its own, as its phone app can't get past Tinyauth's. It's
-# on the host's network, to find devices at home; Caddy reaches it on the host's port 8123. A second one on the same
+# on the host's network, to find devices at home; Traefik reaches it on the host's port 8123. A second one on the same
 # data stops at once.
 apiVersion: apps/v1
 kind: Deployment

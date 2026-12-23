@@ -39,8 +39,6 @@ spec:
                 name: pocket-id
           ports:
             - containerPort: 1411
-              hostIP: 172.17.0.1
-              hostPort: 15007
           readinessProbe:
             httpGet:
               path: /healthz
@@ -105,9 +103,9 @@ spec:
             # The apps are below, not in labels.
             - name: TINYAUTH_LABELPROVIDER
               value: none
-            # Docker's networks, which Caddy's requests come from.
+            # The pods' network, where Traefik is.
             - name: TINYAUTH_AUTH_TRUSTEDPROXIES
-              value: 172.16.0.0/12,192.168.0.0/16
+              value: 10.42.0.0/16
             - name: TINYAUTH_AUTH_SECURECOOKIE
               value: "true"
             - name: TINYAUTH_OAUTH_AUTOREDIRECT
@@ -163,8 +161,6 @@ spec:
                 name: tinyauth
           ports:
             - containerPort: 3000
-              hostIP: 172.17.0.1
-              hostPort: 15006
           readinessProbe:
             httpGet:
               path: /api/healthz

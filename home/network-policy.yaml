@@ -1,6 +1,5 @@
-# Only Traefik may call the pods here, no other pod. Until it's gone, Caddy too, from one of Docker's networks: these
-# are the ranges Docker picks those from, without the home network's. What comes from the host itself always gets
-# through. The pods on the host's network aren't covered.
+# Only Traefik may call the pods here, no other pod. What comes from the host itself always gets through. The pods on
+# the host's network aren't covered.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -14,9 +13,3 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: traefik
-        - ipBlock:
-            cidr: 172.16.0.0/12
-        - ipBlock:
-            cidr: 192.168.0.0/16
-            except:
-              - 192.168.0.0/24

@@ -67,8 +67,6 @@ spec:
               value: Europe/London
           ports:
             - containerPort: 5678
-              hostIP: 172.17.0.1
-              hostPort: 15106
           readinessProbe:
             httpGet:
               path: /healthz/readiness
