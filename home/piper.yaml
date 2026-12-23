@@ -1,4 +1,5 @@
-# Text to speech for Home Assistant, which reaches it at 127.0.0.1 on the host. It downloads its voice on the first start.
+# Text to speech for Home Assistant, which reaches it at 127.0.0.1 on the host. It downloads its voice on the first
+# start.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
