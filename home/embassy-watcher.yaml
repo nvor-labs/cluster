@@ -22,7 +22,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: embassy-watcher
-          image: ghcr.io/nvor-labs/embassy-watcher:1.0.1
+          image: ghcr.io/nvor-labs/embassy-watcher:1.0.2
           env:
             # Home Assistant is on the host's network.
             - name: HOST_IP
