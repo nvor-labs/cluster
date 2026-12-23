@@ -75,6 +75,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The runner's Ubuntu has an AppArmor profile for any program at /usr/sbin/mosquitto, which can't read the pod's
+      # configuration. Pods in this nested k3s have no profile of their own, as they do on a real host, so it applies.
+      - name: Unload the runner's AppArmor profile for Mosquitto
+        run: sudo apparmor_parser --remove /etc/apparmor.d/mosquitto
+
       # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
       # mounted there for it to read.
       - name: Start k3s
