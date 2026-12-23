@@ -20,8 +20,6 @@ images:
     newTag: v3.159.0
   - name: ghcr.io/nvor-labs/countdown-server-fluent-bit
     newTag: v3.159.0
-  - name: ghcr.io/nvor-labs/countdown-server-sqlite-web
-    newTag: v3.159.0
   - name: ghcr.io/nvor-labs/countdown-server-victoria-metrics
     newTag: v3.159.0
   # countdown's

@@ -105,7 +105,7 @@ spec:
               readOnly: true
         # sqlite-web, at https://db.countdown.build: the database in the browser, from the copy.
         - name: db-viewer
-          image: ghcr.io/nvor-labs/countdown-server-sqlite-web
+          image: ghcr.io/coleifer/sqlite-web:0.8.2
           # Once the server has made the first copy.
           command:
             - sh
@@ -118,6 +118,9 @@ spec:
               hostIP: 172.17.0.1
               hostPort: 15001
           securityContext:
+            # Any user but root: it only reads the copy.
+            runAsUser: 10001
+            runAsGroup: 10001
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
           resources:
