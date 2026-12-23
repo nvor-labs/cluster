@@ -10,9 +10,9 @@
     ]
   },
   "argocd": {
-    "description": "The Helm charts in apps/",
+    "description": "The Helm charts in apps/ and prod/apps/",
     "managerFilePatterns": [
-      "/^apps/.+\\.yaml$/"
+      "/^(prod/)?apps/.+\\.yaml$/"
     ]
   },
   "packageRules": [

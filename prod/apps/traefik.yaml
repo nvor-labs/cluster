@@ -1,0 +1,82 @@
+# Traefik, the way in to everything on countdown.run. Countdown's Ingresses say what it serves where, and whether it's
+# behind a login; prod/traefik has what they share. What differs from dev's (apps/traefik.yaml) is the host, port 80,
+# and how it gets its certificates.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://traefik.github.io/charts
+    chart: traefik
+    targetRevision: 43.3.1
+    helm:
+      valuesObject:
+        nodeSelector:
+          kubernetes.io/hostname: countdown-prod
+        # Two can't have the same port on the host.
+        updateStrategy:
+          type: Recreate
+        global:
+          checkNewVersion: false
+        ports:
+          # 10.0.0.126 is the host's address in Oracle's network, where what's sent to its public one arrives. Not on
+          # its Tailscale address, nor Docker's.
+          #
+          # Port 80 only sends people on to https.
+          web:
+            hostIP: 10.0.0.126
+            hostPort: 80
+            http:
+              redirections:
+                entryPoint:
+                  to: websecure
+                  scheme: https
+                  permanent: true
+          websecure:
+            # Otherwise port 80 and the port its metrics are on serve every address too.
+            asDefault: true
+            hostIP: 10.0.0.126
+            hostPort: 443
+            http:
+              # Remote_User is Remote-User to a Python app, so a visitor could still pass for someone with it.
+              aliasHeadersStrategy: delete
+              middlewares:
+                - traefik-no-login-headers@kubernetescrd
+              # With no domains named, each address an Ingress has gets a certificate of its own.
+              tls:
+                certResolver: letsencrypt
+            transport:
+              respondingTimeouts:
+                # An upload may take longer than the minute it gives by default.
+                readTimeout: 0s
+        service:
+          enabled: false
+        providers:
+          kubernetesIngress:
+            # Argo CD waits for each Ingress to have an address.
+            ingressEndpoint:
+              ip: 10.0.0.126
+        # Let's Encrypt checks each name by calling port 443 here, which the world can reach, so there's no DNS token
+        # to keep on this host. A lost certificate is simply asked for again.
+        certificatesResolvers:
+          letsencrypt:
+            acme:
+              storage: /data/acme.json
+              tlsChallenge: true
+        persistence:
+          enabled: true
+          storageClass: local-path
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Its custom resource definitions are too big for a client-side apply.
+      - ServerSideApply=true
