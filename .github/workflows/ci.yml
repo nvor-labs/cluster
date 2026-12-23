@@ -175,8 +175,10 @@ jobs:
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
-      # the real one would check production's names by calling the real server.
+      # the real one would check production's names by calling the real server. Helm runs outside the repository,
+      # where a newer one takes the folder traefik/ for the chart of that name.
       - name: Apply each Application's Helm chart
+        working-directory: ${{ runner.temp }}
         run: |
           kubectl() { docker exec --interactive "$CLUSTER" kubectl "$@"; }
           kubectl get applications --namespace argocd --output json < /dev/null |
