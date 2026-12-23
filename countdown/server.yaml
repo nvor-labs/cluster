@@ -1,9 +1,9 @@
 # countdown-server: the settings site and the screens' API. Its database is a SQLite file which only one server may have
 # open, so there is one replica, and an update stops the old pod before it starts the new one.
 #
-# Some of what it needs is still in Docker Compose on nikolai-server. 172.17.0.1 is that host's address on Docker's own
-# network, which nothing off the host can reach: countdown-server's docker-compose.cluster.yml publishes those services
-# on it, and sends Caddy's requests to the hostPorts here.
+# Caddy and the login are still in Docker Compose on nikolai-server. 172.17.0.1 is that host's address on Docker's own
+# network, which nothing off the host can reach: countdown-server's docker-compose.cluster.yml sends Caddy's requests to
+# the hostPorts on it, here and in the other files.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -62,11 +62,11 @@ spec:
             - name: MQTT
               value: "true"
             - name: MQTT_HOST
-              value: 172.17.0.1
+              value: mosquitto
             - name: VICTORIA_LOGS_URL
-              value: "http://172.17.0.1:9428/insert/jsonline?_stream_fields=service,host&_msg_field=_msg&_time_field=_time"
+              value: "http://victoria-logs:9428/insert/jsonline?_stream_fields=service,host&_msg_field=_msg&_time_field=_time"
             - name: VICTORIA_METRICS_URL
-              value: http://172.17.0.1:8428/write
+              value: http://victoria-metrics:8428/write
             # The database viewer's copy, made every minute.
             - name: DB_VIEWER
               value: "true"

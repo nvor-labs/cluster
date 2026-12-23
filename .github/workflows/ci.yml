@@ -75,6 +75,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The runner's Ubuntu has an AppArmor profile for any program at /usr/sbin/mosquitto, which can't read the pod's
+      # configuration. Pods in this nested k3s have no profile of their own, as they do on a real host, so it applies.
+      - name: Unload the runner's AppArmor profile for Mosquitto
+        run: sudo apparmor_parser --remove /etc/apparmor.d/mosquitto
+
       # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
       # mounted there for it to read.
       - name: Start k3s
@@ -114,6 +119,7 @@ jobs:
             docker exec "$CLUSTER" mkdir -p "$folder"
             docker exec "$CLUSTER" chown 10002:10002 "$folder"
           done
+          docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/victoria_{logs,metrics}_data/_data
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install.
@@ -177,6 +183,16 @@ jobs:
           kubectl get all --all-namespaces --output wide || true
           kubectl describe pods --all-namespaces || true
           kubectl get events --all-namespaces --sort-by=.lastTimestamp || true
+          # The logs of each pod that isn't ready, from its last run where it keeps restarting.
+          kubectl get pods --all-namespaces --output json |
+            jq --raw-output '.items[] | select(.status.phase != "Succeeded")
+              | select(any(.status.conditions[]?; .type == "Ready" and .status != "True"))
+              | "\(.metadata.namespace) \(.metadata.name)"' |
+            while read -r namespace pod; do
+              echo "=== $namespace/$pod"
+              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 || true
+              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 --previous || true
+            done
           docker logs --tail 200 "$CLUSTER" || true
 
       - name: Remove the cluster

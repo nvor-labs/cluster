@@ -1,0 +1,153 @@
+# The latest state of each touchscreen, and of each of the host's containers, over MQTT for Devi. It keeps the last
+# message of every topic for whoever subscribes. Nothing in it needs a backup: each comes back with the next report.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mosquitto
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mosquitto
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mosquitto
+  template:
+    metadata:
+      labels:
+        app: mosquitto
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      securityContext:
+        # The image's `mosquitto` user.
+        runAsUser: 1883
+        runAsGroup: 1883
+      containers:
+        - name: mosquitto
+          image: docker.io/library/eclipse-mosquitto:2.1.4-alpine
+          # The passwords go to mosquitto_passwd on its stdin, so they never show in the process list. With one missing
+          # it doesn't start.
+          #
+          # - Port 1883 is for countdown-server, 1884 for what comes from outside the cluster: Telegraf, and Devi over
+          #   the tailnet. Each takes 32 connections at most, so neither can use up the other's.
+          # - Each user may do its one thing: countdown-server writes the touchscreens' states, telegraf the
+          #   containers', and devi reads both.
+          # - Every change is saved as it comes, so a power cut can't bring back a touchscreen that was removed.
+          # - max_packet_size is above the longest message countdown-server sends.
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              umask 077
+              cd /mosquitto/config
+              # From before a restart: mosquitto_passwd won't write over it.
+              rm -f passwords
+              [ -n "$MQTT_PASSWORD" ] && [ -n "$MQTT_TELEGRAF_PASSWORD" ] && [ -n "$MQTT_DEVI_PASSWORD" ] ||
+                { echo "a password is empty" >&2; exit 1; }
+              printf '%s\n%s\n' "$MQTT_PASSWORD" "$MQTT_PASSWORD" |
+                mosquitto_passwd -c passwords countdown-server >/dev/null
+              printf '%s\n%s\n' "$MQTT_TELEGRAF_PASSWORD" "$MQTT_TELEGRAF_PASSWORD" |
+                mosquitto_passwd passwords telegraf >/dev/null
+              printf '%s\n%s\n' "$MQTT_DEVI_PASSWORD" "$MQTT_DEVI_PASSWORD" |
+                mosquitto_passwd passwords devi >/dev/null
+              cat > acl <<EOF
+              user countdown-server
+              topic write v1/devices/+/status
+
+              user telegraf
+              topic write v1/hosts/+/containers/+
+
+              user devi
+              topic read v1/devices/+/status
+              topic read v1/hosts/+/containers/+
+              EOF
+              cat > mosquitto.conf <<EOF
+              listener 1883 0.0.0.0
+              max_connections 32
+              listener 1884 0.0.0.0
+              max_connections 32
+              allow_anonymous false
+              password_file /mosquitto/config/passwords
+              acl_file /mosquitto/config/acl
+              persistence true
+              persistence_location /mosquitto/data/
+              autosave_on_changes true
+              autosave_interval 1
+              persistent_client_expiration 1d
+              max_packet_size 20480
+              memory_limit 50331648
+              sys_interval 0
+              connection_messages false
+              log_dest stdout
+              log_type error
+              log_type warning
+              log_type notice
+              EOF
+              exec mosquitto -c /mosquitto/config/mosquitto.conf
+          envFrom:
+            - secretRef:
+                name: mosquitto
+          ports:
+            - containerPort: 1883
+            - containerPort: 1884
+              hostIP: 172.17.0.1
+              hostPort: 15005
+          # Ready means it answers, and that no one gets in without a password.
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - mosquitto_pub -h 127.0.0.1 -t health -n 2>&1 | grep -qi 'not authori'
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 32Mi
+            limits:
+              memory: 96Mi
+          volumeMounts:
+            - name: data
+              mountPath: /mosquitto/data
+            - name: config
+              mountPath: /mosquitto/config
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mosquitto
+        - name: config
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir:
+            medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mosquitto
+spec:
+  selector:
+    app: mosquitto
+  ports:
+    - port: 1883

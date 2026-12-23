@@ -1,0 +1,168 @@
+# Logs and metrics. Each keeps its data in a volume of Docker's on this host, and locks it, so a second one on the same
+# data stops at once rather than harm it.
+#
+# VictoriaLogs, at https://logs.countdown.build. It keeps a week.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: victoria-logs
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: victoria-logs
+  template:
+    metadata:
+      labels:
+        app: victoria-logs
+        behind-caddy: "true"
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: victoria-logs
+          image: docker.io/victoriametrics/victoria-logs:v1.56.0
+          args:
+            - -httpListenAddr=0.0.0.0:9428
+            - -storageDataPath=/victoria-logs-data
+            - -loggerFormat=json
+          ports:
+            - containerPort: 9428
+              hostIP: 172.17.0.1
+              hostPort: 15003
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 9428
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /victoria-logs-data
+      volumes:
+        - name: data
+          hostPath:
+            path: /var/lib/docker/volumes/victoria_logs_data/_data
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: victoria-logs
+spec:
+  selector:
+    app: victoria-logs
+  ports:
+    - port: 9428
+---
+# VictoriaMetrics, at https://metrics.countdown.build. It keeps a month. Its arguments are the image's.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: victoria-metrics
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: victoria-metrics
+  template:
+    metadata:
+      labels:
+        app: victoria-metrics
+        behind-caddy: "true"
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: victoria-metrics
+          image: ghcr.io/nvor-labs/countdown-server-victoria-metrics
+          ports:
+            - containerPort: 8428
+              hostIP: 172.17.0.1
+              hostPort: 15004
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8428
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          # It sizes its caches from the limit.
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /victoria-metrics-data
+      volumes:
+        - name: data
+          hostPath:
+            path: /var/lib/docker/volumes/victoria_metrics_data/_data
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: victoria-metrics
+spec:
+  selector:
+    app: victoria-metrics
+  ports:
+    - port: 8428
+---
+# Fluent Bit, which takes the renderers' metrics as OTLP and passes them on to VictoriaMetrics. It keeps nothing.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fluent-bit-otlp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fluent-bit-otlp
+  template:
+    metadata:
+      labels:
+        app: fluent-bit-otlp
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fluent-bit-otlp
+          image: ghcr.io/nvor-labs/countdown-server-fluent-bit
+          args:
+            - --config=/fluent-bit/etc/otlp.yaml
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fluent-bit-otlp
+spec:
+  selector:
+    app: fluent-bit-otlp
+  ports:
+    - port: 4318
