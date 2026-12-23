@@ -1,8 +1,8 @@
 name: Bump
 
 # Puts a release of one of the apps' repositories on the cluster. Its release workflow calls this once the images are
-# published: it opens a pull request that moves their versions in the app's kustomization.yaml, which merges itself when
-# the checks pass, and Argo CD does the rest. A newer release takes over the pull request of one still waiting.
+# published: it opens a pull request that moves their versions in the app's kustomization.yaml. Nothing merges it but a
+# person, and then Argo CD does the rest. A newer release takes over the pull request of one still waiting.
 #
 # The caller passes a fine-grained PAT with Contents and Pull requests read and write on this repository: a pull request
 # made with GitHub's own token starts no workflows, so its checks would never run.
@@ -22,7 +22,7 @@ on:
         type: string
         required: true
       environment:
-        description: The caller's GitHub environment to record the deployment in
+        description: The caller's GitHub environment to record the deployment in, once the pull request is open
         type: string
         required: true
     secrets:
@@ -35,7 +35,7 @@ jobs:
   bump:
     name: bump
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     environment: ${{ inputs.environment }}
     concurrency:
       group: bump-cluster
@@ -85,16 +85,3 @@ jobs:
           else
             gh pr create --base main --head "$branch" --title "$title" --body "$body"
           fi
-          gh pr merge "$branch" --auto --merge
-
-          # Until it's merged, so the caller's deployment only counts once the checks have passed.
-          for _ in {1..100}; do
-            state=$(gh pr view "$branch" --json state --jq .state)
-            case "$state" in
-              MERGED) echo "Merged: Argo CD rolls $TAG out"; exit 0 ;;
-              CLOSED) echo "::error::The pull request was closed"; exit 1 ;;
-            esac
-            sleep 15
-          done
-          echo "::error::The pull request hasn't merged: see its checks"
-          exit 1
