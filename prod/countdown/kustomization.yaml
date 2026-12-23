@@ -67,6 +67,92 @@ patches:
             nodeSelector:
               kubernetes.io/hostname: countdown-prod
 
+  # The host has one core. When the providers' and renderers' version moves, Argo CD would restart all two dozen of
+  # their pods at once, which starves everything else for a minute or two. So they roll out in groups, a sync wave
+  # each: Argo CD starts a group when the pods of the one before are ready. At most three restart together (the two
+  # render workers already go one after the other). A new provider needs a place in a group, and the Lint check fails
+  # until it has one.
+  - target:
+      kind: Deployment
+      name: provider-(tfl|tfl-notices|weather)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "1"
+  - target:
+      kind: Deployment
+      name: provider-(entur|entur-situations|met-office)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "2"
+  - target:
+      kind: Deployment
+      name: provider-(metalerts|nws|floods)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "3"
+  - target:
+      kind: Deployment
+      name: provider-(bank-holidays|mta|lametro)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "4"
+  - target:
+      kind: Deployment
+      name: provider-(bins|locations|bikes)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "5"
+  - target:
+      kind: Deployment
+      name: provider-(background|glow|nrk)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "6"
+  - target:
+      kind: Deployment
+      name: provider-(developer|parcel|music)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "7"
+  # The ticker and the render workers.
+  - target:
+      labelSelector: part=renderer
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "8"
+
   # The server: no banner saying it isn't production, its own addresses, no Matrix (it can't reach the homeserver)
   # and no viewer of the database.
   - patch: |

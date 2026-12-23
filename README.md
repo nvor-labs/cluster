@@ -34,6 +34,10 @@ dev's (an address, a path in OpenBao, the host) needs a line in `prod/countdown/
 Lint check fails until it has one. A Secret from a path of production's own goes in `prod/countdown/secrets.yaml`, and
 the role that reads it in cloud-stack is `k3s-prod-countdown`.
 
+Production's host has one core, so a new version of the providers and renderers rolls out there three at a time, not
+all at once: `prod/countdown/kustomization.yaml` puts them in groups, and Argo CD starts a group when the one before is
+ready. A provider added to `countdown/` needs a place in a group, and the Lint check fails until it has one too.
+
 ## Addresses
 
 An app is served at an address by an Ingress in its folder, which names its Service. Certificates cover any name on

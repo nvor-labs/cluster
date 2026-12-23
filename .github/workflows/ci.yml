@@ -89,6 +89,26 @@ jobs:
             <(grep -oE 'secretKey: [A-Z0-9_]+' <<< "$countdown" | sort -u))"
           report "prod/traefik fetches a secret, and production's Traefik has no login to OpenBao" \
             "$(grep -E '^kind: (ExternalSecret|SecretStore)$' <<< "$traefik" || true)"
+          # Production's one core restarts the providers and renderers in groups (sync waves), three at most in each.
+          # This lists each one's wave and name, from what is above `spec:` in its manifest.
+          waves=$(awk '
+            function flush() {
+              if (part && kind ~ /^(Deployment|StatefulSet)$/) print (wave == "" ? "none" : wave), name
+              kind = name = wave = ""; part = meta = 0
+            }
+            /^---$/ { flush() }
+            /^kind: / { kind = $2 }
+            /^metadata:/ { meta = 1 }
+            /^spec:/ { meta = 0 }
+            meta && /^  name: / { name = $2 }
+            meta && /^    part: (provider|renderer)$/ { part = 1 }
+            meta && /^    argocd\.argoproj\.io\/sync-wave: / { wave = $2; gsub(/"/, "", wave) }
+            END { flush() }' <<< "$countdown")
+          report "prod/countdown has a provider or a renderer in no group, so it would restart with everything else" \
+            "$(awk '$1 == "none" { print $2 }' <<< "$waves")"
+          report "prod/countdown restarts more than three at once" "$(awk '
+            $1 != "none" { n[$1]++; names[$1] = names[$1] " " $2 }
+            END { for (wave in n) if (n[wave] > 3) print "wave " wave ":" names[wave] }' <<< "$waves")"
           exit "$failed"
 
   # Applies a cluster's apps, and the folder or Helm chart each Application among them names, to a real, single-node
