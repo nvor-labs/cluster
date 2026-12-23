@@ -118,7 +118,7 @@ jobs:
           docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/{victoria_logs,victoria_metrics,pocket_id}_data/_data
           docker exec "$CLUSTER" chown 65532:65532 /var/lib/docker/volumes/pocket_id_data/_data
           docker exec "$CLUSTER" mkdir -p /run/dbus /srv/backups/{pocket-id,timemachine} \
-            /srv/appdata/{homeassistant,piper,continuwuity,pocket-id/data} \
+            /srv/appdata/{homeassistant,continuwuity,pocket-id/data} \
             /srv/appdata/{beszel/{data,agent,socket},timemachine/samba-{lib,cache}}
           docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data

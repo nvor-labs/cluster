@@ -7,7 +7,6 @@ resources:
   - home-assistant.yaml
   - matrix.yaml
   - network-policy.yaml
-  - piper.yaml
   - pocket-id.yaml
   - secrets.yaml
   - timemachine.yaml
