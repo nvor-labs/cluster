@@ -6,6 +6,9 @@ metadata:
 spec:
   forwardAuth:
     address: http://tinyauth.countdown.svc.cluster.local:3000/api/auth/traefik
+    # Traefik is the first to get a request, so what one says about where it came from isn't true.
+    trustForwardHeader: false
+    maxResponseBodySize: 1048576
     authResponseHeaders:
       - Remote-User
       - Remote-Name
