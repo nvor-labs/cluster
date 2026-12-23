@@ -80,7 +80,8 @@ jobs:
       - name: Start k3s
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
-            --volume /var/run/docker.sock:/var/run/docker.sock --hostname nikolai-server --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
+            --volume /var/run/docker.sock:/var/run/docker.sock --hostname nikolai-server \
+            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
 
       # The add-ons are Traefik (installed by two Helm jobs), CoreDNS, the local-path provisioner and metrics-server.
       # Waiting for them means manifests can rely on them, such as an IngressRoute or a local-path volume. Until the
