@@ -30,8 +30,7 @@ spec:
             # Only on the server's address at home, which the router forwards port 443 to. Tailscale has port 443 on its
             # own address.
             hostIP: 192.168.0.61
-            # Caddy (home-stack) still has 443.
-            hostPort: 8443
+            hostPort: 443
             http:
               # Remote_User is Remote-User to a Python app, so a visitor could still pass for someone with it.
               aliasHeadersStrategy: delete
