@@ -147,13 +147,15 @@ jobs:
 
       # As Argo CD does for each Application with a folder: builds it with Kustomize and applies that, into its
       # namespace (made if it's missing). Like Argo CD, it tries again if a chart's webhook isn't answering yet. The
-      # Application's own patches aren't applied, so what one turns off is started here all the same.
+      # Application's own patches aren't applied, so what one turns off is started here all the same. One whose folder
+      # is in another repository is left out.
       - name: Apply each Application's folder
         timeout-minutes: 3
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           kubectl get applications --namespace argocd --output json |
-            jq --raw-output '.items[].spec | select(.source.path) | "\(.source.path) \(.destination.namespace)"' |
+            jq --raw-output '.items[].spec | select(.source.repoURL | endswith("/cluster.git"))
+              | "\(.source.path) \(.destination.namespace)"' |
             while read -r path namespace; do
               kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
               until kubectl apply --namespace "$namespace" --kustomize "/repo/$path"; do sleep 5; done
