@@ -182,6 +182,8 @@ kind: Ingress
 metadata:
   name: home-assistant-token
   annotations:
+    # Traefik picks the longest rule, and this path is so short that the one for everything else would win.
+    traefik.ingress.kubernetes.io/router.priority: "100"
     traefik.ingress.kubernetes.io/router.middlewares: home-home-assistant-token@kubernetescrd
 spec:
   ingressClassName: traefik

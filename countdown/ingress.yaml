@@ -71,6 +71,9 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: app-public
+  annotations:
+    # Traefik picks the longest rule, and /about is so short that the one with the login would win.
+    traefik.ingress.kubernetes.io/router.priority: "100"
 spec:
   ingressClassName: traefik
   rules:
