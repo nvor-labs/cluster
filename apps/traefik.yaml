@@ -25,6 +25,8 @@ spec:
           web:
             enabled: false
           websecure:
+            # Otherwise the port its metrics are on serves every address too.
+            asDefault: true
             # Only on the server's address at home, which the router forwards port 443 to. Tailscale has port 443 on its
             # own address.
             hostIP: 192.168.0.61
