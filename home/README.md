@@ -58,6 +58,15 @@ the ads first seen from that day on. Contact details are left out, as NAV's
 [terms](https://arbeidsplassen.nav.no/vilkar-api) require for ads that have gone inactive. It uses NAV's public token,
 unless n8n has a `NAV_FEED_TOKEN`.
 
+## Passport watcher
+
+`embassy-watcher` checks the Norwegian Embassy in London's booking site every 5 minutes, and alerts Nikolai's phone when
+there are appointments. Its code, and what it looks for, is in home-stack's `passport/`. Each check logs a line:
+
+```bash
+sudo k3s kubectl -n home logs deploy/embassy-watcher --tail=20
+```
+
 ## Time Machine
 
 On a Mac at home: System Settings > General > Time Machine > Add Backup Disk > TimeMachine. If it isn't there, connect
