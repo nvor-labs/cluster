@@ -1,0 +1,76 @@
+# Time Machine backups for the Macs, over SMB, as the share `TimeMachine` (user `timemachine`). It's on the host's
+# network, which works as long as the host runs no Samba of its own. The host's Avahi announces the share
+# (server-config).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: timemachine
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: timemachine
+  template:
+    metadata:
+      labels:
+        app: timemachine
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      hostNetwork: true
+      containers:
+        - name: timemachine
+          image: docker.io/mbentley/timemachine:smb-20261110
+          env:
+            - name: TM_UID
+              value: "1000"
+            - name: TM_GID
+              value: "1000"
+            # Time Machine deletes its oldest backups to stay under it.
+            - name: VOLUME_SIZE_LIMIT
+              value: 90G
+            - name: TZ
+              value: Europe/London
+          envFrom:
+            - secretRef:
+                name: timemachine
+          readinessProbe:
+            tcpSocket:
+              port: 445
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: 64Mi
+          volumeMounts:
+            - name: backups
+              mountPath: /opt/timemachine
+            - name: samba-lib
+              mountPath: /var/lib/samba
+            - name: samba-cache
+              mountPath: /var/cache/samba
+            # The image's own Avahi, and the D-Bus it needs, stay off: two on one host fight over its address.
+            - name: down
+              mountPath: /etc/s6/avahi/down
+              subPath: down
+            - name: down
+              mountPath: /etc/s6/dbus/down
+              subPath: down
+      volumes:
+        - name: backups
+          hostPath:
+            path: /srv/backups/timemachine
+            type: Directory
+        - name: samba-lib
+          hostPath:
+            path: /srv/appdata/timemachine/samba-lib
+            type: Directory
+        - name: samba-cache
+          hostPath:
+            path: /srv/appdata/timemachine/samba-cache
+            type: Directory
+        - name: down
+          configMap:
+            name: timemachine-down

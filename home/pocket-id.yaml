@@ -1,0 +1,128 @@
+# Pocket ID, at https://id.vorkinn.org: the login for everything on vorkinn.org, OpenBao's included, where people sign
+# in with a passkey. Its data (a SQLite database, keys and uploads) holds every user and passkey. A second Pocket ID on
+# the same data stops at once. Its hostname is permanent, as passkeys are bound to it.
+#
+# Caddy and Tinyauth are still in Docker Compose (home-stack). Caddy sends its requests to the hostPorts, here and in
+# the other files: 172.17.0.1 is the host's address on Docker's own network, which nothing off the host can reach.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pocket-id
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pocket-id
+  template:
+    metadata:
+      labels:
+        app: pocket-id
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: pocket-id
+          image: ghcr.io/pocket-id/pocket-id:v3.3.0
+          env:
+            - name: APP_URL
+              value: https://id.vorkinn.org
+            - name: TRUST_PROXY
+              value: "true"
+            - name: ANALYTICS_DISABLED
+              value: "true"
+            - name: TZ
+              value: Europe/London
+          envFrom:
+            - secretRef:
+                name: pocket-id
+          ports:
+            - containerPort: 1411
+              hostIP: 172.17.0.1
+              hostPort: 15100
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 1411
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: cache
+              mountPath: /app/cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # `Directory` means it must exist already: Pocket ID never starts with no users by mistake.
+        - name: data
+          hostPath:
+            path: /srv/appdata/pocket-id/data
+            type: Directory
+        - name: cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+# An archive of Pocket ID's data each night, kept for 14 days. It's on the same disk, so copy them off the host.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pocket-id-backup
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pocket-id-backup
+  template:
+    metadata:
+      labels:
+        app: pocket-id-backup
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: pocket-id-backup
+          image: docker.io/offen/docker-volume-backup:v2.51.0
+          env:
+            - name: BACKUP_CRON_EXPRESSION
+              value: 30 3 * * *
+            - name: BACKUP_FILENAME
+              value: pocket-id-%Y-%m-%dT%H-%M-%S.tar.gz
+            - name: BACKUP_RETENTION_DAYS
+              value: "14"
+            - name: TZ
+              value: Europe/London
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 32Mi
+          volumeMounts:
+            - name: data
+              mountPath: /backup/pocket-id
+              readOnly: true
+            - name: archive
+              mountPath: /archive
+      volumes:
+        - name: data
+          hostPath:
+            path: /srv/appdata/pocket-id/data
+            type: Directory
+        - name: archive
+          hostPath:
+            path: /srv/backups/pocket-id
+            type: Directory

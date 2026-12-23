@@ -76,11 +76,12 @@ jobs:
           persist-credentials: false
 
       # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
-      # mounted there for it to read.
+      # mounted there for it to read, and the runner's Docker for Beszel's agent.
       - name: Start k3s
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
-            --hostname nikolai-server --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
+            --volume /var/run/docker.sock:/var/run/docker.sock --hostname nikolai-server \
+            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
 
       # The add-ons are Traefik (installed by two Helm jobs), CoreDNS, the local-path provisioner and metrics-server.
       # Waiting for them means manifests can rely on them, such as an IngressRoute or a local-path volume. Until the
@@ -116,6 +117,11 @@ jobs:
           done
           docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/{victoria_logs,victoria_metrics,pocket_id}_data/_data
           docker exec "$CLUSTER" chown 65532:65532 /var/lib/docker/volumes/pocket_id_data/_data
+          docker exec "$CLUSTER" mkdir -p /run/dbus /srv/backups/{pocket-id,timemachine} \
+            /srv/appdata/{homeassistant,whisper,piper,continuwuity,pocket-id/data} \
+            /srv/appdata/{beszel/{data,agent,socket},timemachine/samba-{lib,cache}}
+          docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine
+          docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install.
@@ -168,9 +174,13 @@ jobs:
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           kubectl get deployments,statefulsets,daemonsets --all-namespaces \
             --output jsonpath='{range .items[*]}{.kind}/{.metadata.name} {.metadata.namespace}{"\n"}{end}' |
-            while read -r workload namespace; do
-              kubectl rollout status "$workload" --namespace "$namespace" --timeout=180s || exit 1
-            done
+            {
+              failed=0
+              while read -r workload namespace; do
+                kubectl rollout status "$workload" --namespace "$namespace" --timeout=420s || failed=1
+              done
+              exit "$failed"
+            }
 
       - name: Show the cluster's state
         if: failure()

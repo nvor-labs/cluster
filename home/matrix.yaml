@@ -1,0 +1,139 @@
+# Matrix, for the household: Continuwuity at https://matrix.vorkinn.org, with Element at https://chat.vorkinn.org.
+#
+# Federation is off, so its users only reach each other. Their IDs are @name:vorkinn.org, and that name can't change
+# without starting over. People sign in through Pocket ID, whose client for it says who may; the first sign-in makes the
+# account. Its database locks itself, so a second one on the same data stops at once. Nothing backs it up yet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matrix
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: matrix
+  template:
+    metadata:
+      labels:
+        app: matrix
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: matrix
+          image: forgejo.ellis.link/continuwuation/continuwuity:v26.11.1
+          env:
+            - name: CONTINUWUITY_SERVER_NAME
+              value: vorkinn.org
+            - name: CONTINUWUITY_DATABASE_PATH
+              value: /var/lib/continuwuity
+            - name: CONTINUWUITY_ADDRESS
+              value: 0.0.0.0
+            - name: CONTINUWUITY_PORT
+              value: "8008"
+            - name: CONTINUWUITY_ALLOW_FEDERATION
+              value: "false"
+            # Only federation uses these.
+            - name: CONTINUWUITY_TRUSTED_SERVERS
+              value: "[]"
+            # Matrix's own sign-up. Pocket ID's sign-ins still make accounts.
+            - name: CONTINUWUITY_ALLOW_REGISTRATION
+              value: "false"
+            # What clients find at https://vorkinn.org/.well-known/matrix/client, and the base of the sign-in's
+            # callback.
+            - name: CONTINUWUITY_WELL_KNOWN__CLIENT
+              value: https://matrix.vorkinn.org
+            - name: CONTINUWUITY_OAUTH__OIDC__DISCOVERY_URL
+              value: https://id.vorkinn.org
+            - name: CONTINUWUITY_OAUTH__OIDC__PROVIDER_NAME
+              value: Pocket ID
+            - name: CONTINUWUITY_OAUTH__OIDC__ADDITIONAL_SCOPES
+              value: "[profile]"
+          envFrom:
+            - secretRef:
+                name: matrix
+          ports:
+            - containerPort: 8008
+              hostIP: 172.17.0.1
+              hostPort: 15103
+          readinessProbe:
+            httpGet:
+              path: /_matrix/client/versions
+              port: 8008
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/continuwuity
+      volumes:
+        - name: data
+          hostPath:
+            path: /srv/appdata/continuwuity
+            type: Directory
+---
+# Element, in the browser, for that server alone (config/element-web.json). It has no Tinyauth in front, which would
+# only add a second login.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: element
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: element
+  template:
+    metadata:
+      labels:
+        app: element
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: element
+          image: docker.io/vectorim/element-web:v1.12.38
+          env:
+            # Its nginx isn't root, so it can't use port 80.
+            - name: ELEMENT_WEB_PORT
+              value: "8080"
+          ports:
+            - containerPort: 8080
+              hostIP: 172.17.0.1
+              hostPort: 15104
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 32Mi
+          volumeMounts:
+            - name: config
+              mountPath: /app/config.json
+              subPath: config.json
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: element-web

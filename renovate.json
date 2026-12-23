@@ -1,8 +1,20 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "github>nvorkinn/.github#v1.14.0"
   ],
+  "kubernetes": {
+    "description": "The manifests' images. Renovate reads none of them unless it's told where they are",
+    "managerFilePatterns": [
+      "/^(countdown|home|logs)/[^/]+\\.yaml$/"
+    ]
+  },
+  "argocd": {
+    "description": "The Helm charts in apps/",
+    "managerFilePatterns": [
+      "/^apps/.+\\.yaml$/"
+    ]
+  },
   "packageRules": [
     {
       "description": "Our own images: their releases move them (.github/workflows/bump.yml)",

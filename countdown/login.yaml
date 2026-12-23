@@ -105,9 +105,9 @@ spec:
             # The apps are below, not in labels.
             - name: TINYAUTH_LABELPROVIDER
               value: none
-            # Docker's networks, which Caddy's requests come from.
+            # Where Caddy's requests, from Docker, come from: the host's own address on the pods' network.
             - name: TINYAUTH_AUTH_TRUSTEDPROXIES
-              value: 172.16.0.0/12,192.168.0.0/16
+              value: 10.42.0.1
             - name: TINYAUTH_AUTH_SECURECOOKIE
               value: "true"
             - name: TINYAUTH_OAUTH_AUTOREDIRECT

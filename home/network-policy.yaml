@@ -1,0 +1,11 @@
+# No other pod may call the ones here. What comes from the host itself always gets through, and that includes Caddy:
+# its requests, from Docker, reach a pod from the host's own address on the pods' network, 10.42.0.1. The pods on the
+# host's network aren't covered.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-from-the-host
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
