@@ -46,13 +46,15 @@ spec:
           #   containers', and devi reads both.
           # - Every change is saved as it comes, so a power cut can't bring back a touchscreen that was removed.
           # - max_packet_size is above the longest message countdown-server sends.
+          # - Its files are where Ubuntu's own package has them, not in the image's /mosquitto: the host's AppArmor
+          #   profile for Mosquitto applies in here too, and lets it open no others.
           command:
             - sh
             - -c
             - |
               set -eu
               umask 077
-              cd /mosquitto/config
+              cd /etc/mosquitto
               # From before a restart: mosquitto_passwd won't write over it.
               rm -f passwords
               [ -n "$MQTT_PASSWORD" ] && [ -n "$MQTT_TELEGRAF_PASSWORD" ] && [ -n "$MQTT_DEVI_PASSWORD" ] ||
@@ -80,10 +82,10 @@ spec:
               listener 1884 0.0.0.0
               max_connections 32
               allow_anonymous false
-              password_file /mosquitto/config/passwords
-              acl_file /mosquitto/config/acl
+              password_file /etc/mosquitto/passwords
+              acl_file /etc/mosquitto/acl
               persistence true
-              persistence_location /mosquitto/data/
+              persistence_location /var/lib/mosquitto/
               autosave_on_changes true
               autosave_interval 1
               persistent_client_expiration 1d
@@ -96,7 +98,7 @@ spec:
               log_type warning
               log_type notice
               EOF
-              exec mosquitto -c /mosquitto/config/mosquitto.conf
+              exec mosquitto -c /etc/mosquitto/mosquitto.conf
           envFrom:
             - secretRef:
                 name: mosquitto
@@ -126,9 +128,9 @@ spec:
               memory: 96Mi
           volumeMounts:
             - name: data
-              mountPath: /mosquitto/data
+              mountPath: /var/lib/mosquitto
             - name: config
-              mountPath: /mosquitto/config
+              mountPath: /etc/mosquitto
             - name: tmp
               mountPath: /tmp
       volumes:
