@@ -1,0 +1,11 @@
+parsers:
+  # A log's file is <pod>_<namespace>_<container>-<id>.log. The service goes by its container's name...
+  - name: container
+    format: regex
+    regex: '^/var/log/containers/[^_]+_(?<namespace>[^_]+)_(?<service>.+)-[0-9a-f]{64}\.log$'
+  # ...but where that's `countdown`, as in all the providers and renderers, by its pod's, without the random end.
+  - name: pod
+    format: regex
+    regex: '^/var/log/containers/(?<service>[^_]+?)(-[a-z0-9]{6,10}-[a-z0-9]{5})?_(?<namespace>[^_]+)_countdown-[0-9a-f]{64}\.log$'
+  - name: json_log
+    format: json

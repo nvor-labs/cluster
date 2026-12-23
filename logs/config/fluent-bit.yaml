@@ -1,0 +1,59 @@
+# The fields are those of countdown-server's Fluent Bit, which does the same for Docker's containers on the host: every
+# record has `service` and `host`, and a JSON line's own fields as the app wrote them. `namespace` is the cluster's own.
+service:
+  flush: 1
+  log_level: warn
+  parsers_file: parsers.yaml
+
+pipeline:
+  inputs:
+    - name: tail
+      path: /var/log/containers/*.log
+      path_key: file
+      multiline.parser: cri
+      tag: pods
+      db: /state/pods.db
+      read_from_head: true
+      mem_buf_limit: 16MB
+      skip_long_lines: true
+      refresh_interval: 10
+
+  filters:
+    # `service` and `namespace`, from the file's name. The first of the two parsers that matches is used.
+    - name: parser
+      match: pods
+      key_name: file
+      parser:
+        - pod
+        - container
+      reserve_data: true
+      preserve_key: false
+    # What the container runtime's log format adds, which Docker's records don't have.
+    - name: modify
+      match: pods
+      remove:
+        - time
+        - _p
+    # A JSON line's fields. Any other line stays in `log`.
+    - name: parser
+      match: pods
+      key_name: log
+      parser: json_log
+      reserve_data: true
+      preserve_key: false
+    - name: modify
+      match: pods
+      add: host ${NODE_NAME}
+
+  outputs:
+    # VictoriaLogs, in Docker Compose on nikolai-server (see countdown/server.yaml for the address).
+    - name: http
+      match: pods
+      host: 172.17.0.1
+      port: 9428
+      uri: /insert/jsonline?_stream_fields=service,host&_msg_field=_msg,msg,event,log&_time_field=date
+      format: json_lines
+      json_date_key: date
+      json_date_format: iso8601
+      compress: gzip
+      retry_limit: false

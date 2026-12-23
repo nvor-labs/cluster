@@ -1,0 +1,54 @@
+# Sends every pod's log to VictoriaLogs, one Fluent Bit per node.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+spec:
+  selector:
+    matchLabels:
+      app: fluent-bit
+  template:
+    metadata:
+      labels:
+        app: fluent-bit
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fluent-bit
+          image: docker.io/fluent/fluent-bit:5.2.2
+          args:
+            - --config=/config/fluent-bit.yaml
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: logs
+              mountPath: /var/log
+              readOnly: true
+            - name: state
+              mountPath: /state
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit
+        - name: logs
+          hostPath:
+            path: /var/log
+            type: Directory
+        # How far into each log it has read, so a restart neither repeats nor skips any.
+        - name: state
+          hostPath:
+            path: /var/lib/fluent-bit
+            type: DirectoryOrCreate

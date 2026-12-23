@@ -47,15 +47,15 @@ jobs:
           git ls-files -z '*.yml' '*.yaml' |
             xargs -0 pipx run --spec "yamllint==$YAMLLINT_VERSION" yamllint --strict --format=github
 
-      # Every tracked YAML file that isn't under a dot-directory or a dotfile is taken to be a manifest. -strict also
-      # rejects unknown and duplicated fields.
+      # Every tracked YAML file that isn't a dotfile, or under a dot-directory or a folder called config (an app's own
+      # files), is taken to be a manifest. -strict also rejects unknown and duplicated fields.
       - name: kubeconform (manifests against the Kubernetes and Argo CD schemas)
         if: success() || failure()
         run: |
           tag=${K3S_IMAGE#*:}
           version=${tag%%-*}
           crds="https://raw.githubusercontent.com/datreeio/CRDs-catalog/$CRDS_CATALOG_REF"
-          git ls-files -z '*.yml' '*.yaml' ':!.*' |
+          git ls-files -z '*.yml' '*.yaml' ':!.*' ':!*/config/*' |
             xargs -0 docker run --rm --volume "$PWD:/repo:ro" --workdir /repo "$KUBECONFORM_IMAGE" \
               -strict -summary -kubernetes-version "${version#v}" \
               -schema-location default \

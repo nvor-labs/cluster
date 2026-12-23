@@ -5,6 +5,7 @@ What runs on the k3s cluster. Argo CD applies `main` as soon as it changes, so m
 - `root.yaml`: the Argo CD Application that deploys everything in `apps/`. Applied by hand, once.
 - `apps/`: one Argo CD Application per app, each naming the folder its manifests are in, or a Helm chart.
 - `countdown/`: countdown's manifests, in the namespace `countdown`. `kustomization.yaml` has the versions that run.
+- `logs/`: Fluent Bit, which sends every pod's log to VictoriaLogs. `config/` is its own configuration, not manifests.
 
 ## Releases
 
