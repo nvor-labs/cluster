@@ -27,11 +27,11 @@ images:
     newTag: v3.161.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes
-    newTag: v2.100.0
+    newTag: v2.101.0
   - name: ghcr.io/nvor-labs/countdown-providers
-    newTag: v2.100.0
+    newTag: v2.101.0
   - name: ghcr.io/nvor-labs/countdown-renderer
-    newTag: v2.100.0
+    newTag: v2.101.0
 
 # A change to one of these restarts what uses it.
 configMapGenerator:
