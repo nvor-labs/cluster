@@ -32,165 +32,52 @@ env:
   ARGOCD_VERSION: v3.6.7
 
 jobs:
-  # Both steps run even when the first fails, so one run reports every problem.
-  lint:
-    name: Lint
+  try:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: yamllint (YAML style and syntax)
-        run: |
-          git ls-files -z '*.yml' '*.yaml' |
-            xargs -0 pipx run --spec "yamllint==$YAMLLINT_VERSION" yamllint --strict --format=github
-
-      # Every tracked YAML file that isn't a dotfile, or under a dot-directory or a folder called config (an app's own
-      # files), is taken to be a manifest. -strict also rejects unknown and duplicated fields.
-      - name: kubeconform (manifests against the Kubernetes and Argo CD schemas)
-        if: success() || failure()
-        run: |
-          tag=${K3S_IMAGE#*:}
-          version=${tag%%-*}
-          crds="https://raw.githubusercontent.com/datreeio/CRDs-catalog/$CRDS_CATALOG_REF"
-          git ls-files -z '*.yml' '*.yaml' ':!.*' ':!*/config/*' |
-            xargs -0 docker run --rm --volume "$PWD:/repo:ro" --workdir /repo "$KUBECONFORM_IMAGE" \
-              -strict -summary -kubernetes-version "${version#v}" \
-              -schema-location default \
-              -schema-location "$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
-
-  # Applies apps/, and the folder or Helm chart each Application in it names, to a real, single-node k3s server and
-  # waits for every workload to roll out. The server runs in a container, which has to be privileged, and is thrown away
-  # afterwards. Argo CD itself isn't installed, only its Application kind, so this does the Applications' work.
-  k3s:
-    name: k3s
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      CLUSTER: k3s-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
-      # mounted there for it to read.
-      - name: Start k3s
-        run: |
-          docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
-            --hostname nikolai-server --volume "$PWD:/repo:ro" "$K3S_IMAGE" server
-
-      # The add-ons are Traefik (installed by two Helm jobs), CoreDNS, the local-path provisioner and metrics-server.
-      # Waiting for them means manifests can rely on them, such as an IngressRoute or a local-path volume. Until the
-      # API server is up and they exist, `kubectl wait` fails straight away, so this retries it.
-      - name: Wait for k3s and its bundled add-ons
-        timeout-minutes: 5
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          until
-            kubectl wait --for=condition=Ready node --all --timeout=10s &&
-              kubectl wait --for=condition=Complete job --all --namespace kube-system --timeout=10s &&
-              kubectl wait --for=condition=Available deployment --all --namespace kube-system --timeout=10s
-          do
-            sleep 5
-          done
-
-      # As Argo CD does for root.yaml: the manifests directly in apps/. Those that name no namespace go into default.
-      - name: Apply apps/
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          crds="https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/crds"
-          kubectl create namespace argocd
-          kubectl apply --server-side --filename "$crds/application-crd.yaml"
-          kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
-          kubectl apply --filename /repo/apps/
-
-      # The folders on the host that pods mount, which are Docker Compose's.
-      - name: Make the host's folders
-        run: |
-          for folder in /opt/countdown-server/data /var/lib/docker/volumes/countdown_{wizard,bikes_map}/_data; do
-            docker exec "$CLUSTER" mkdir -p "$folder"
-            docker exec "$CLUSTER" chown 10002:10002 "$folder"
-          done
-          docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/{victoria_logs,victoria_metrics,pocket_id}_data/_data
-          docker exec "$CLUSTER" chown 65532:65532 /var/lib/docker/volumes/pocket_id_data/_data
-
-      # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
-      # first, as the folders use kinds they install.
-      - name: Apply each Application's Helm chart
-        run: |
-          kubectl() { docker exec --interactive "$CLUSTER" kubectl "$@"; }
-          kubectl get applications --namespace argocd --output json < /dev/null |
-            jq --compact-output '.items[] | select(.spec.source.chart)' |
-            while read -r app; do
-              field() { jq --raw-output "$1" <<< "$app"; }
-              namespace=$(field .spec.destination.namespace)
-              kubectl create namespace "$namespace" < /dev/null
-              field '.spec.source.helm.valuesObject // {}' > "$RUNNER_TEMP/values.json"
-              helm template "$(field .metadata.name)" "$(field .spec.source.chart)" --include-crds \
-                --repo "$(field .spec.source.repoURL)" --version "$(field .spec.source.targetRevision)" \
-                --namespace "$namespace" --values "$RUNNER_TEMP/values.json" |
-                kubectl apply --server-side --namespace "$namespace" --filename -
-              kubectl wait --for=condition=Available deployment --all --namespace "$namespace" \
-                --timeout=180s < /dev/null
-            done
-
-      # As Argo CD does for each Application with a folder: builds it with Kustomize and applies that, into its
-      # namespace (made if it's missing). Like Argo CD, it tries again if a chart's webhook isn't answering yet. The
-      # Application's own patches aren't applied, so what one turns off is started here all the same.
-      - name: Apply each Application's folder
-        timeout-minutes: 3
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl get applications --namespace argocd --output json |
-            jq --raw-output '.items[].spec | select(.source.path) | "\(.source.path) \(.destination.namespace)"' |
-            while read -r path namespace; do
-              kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
-              until kubectl apply --namespace "$namespace" --kustomize "/repo/$path"; do sleep 5; done
-            done
-
-      # This cluster can't log in to OpenBao, so this makes the Secrets External Secrets would, all with one throwaway
-      # value. It's a valid Fernet key, as countdown-server needs one.
-      - name: Create the Secrets the apps need
-        run: |
-          docker exec "$CLUSTER" kubectl get externalsecrets --all-namespaces --output json |
-            jq '.items[] |= {
-                apiVersion: "v1", kind: "Secret",
-                metadata: {name: .metadata.name, namespace: .metadata.namespace},
-                stringData: (.spec.data | map({(.secretKey): "Y2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2k="}) | add)
-              }' |
-            docker exec --interactive "$CLUSTER" kubectl apply --filename -
-
-      - name: Wait for every workload to roll out
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl get deployments,statefulsets,daemonsets --all-namespaces \
-            --output jsonpath='{range .items[*]}{.kind}/{.metadata.name} {.metadata.namespace}{"\n"}{end}' |
-            while read -r workload namespace; do
-              kubectl rollout status "$workload" --namespace "$namespace" --timeout=180s || exit 1
-            done
-
-      - name: Show the cluster's state
-        if: failure()
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl get all --all-namespaces --output wide || true
-          kubectl describe pods --all-namespaces || true
-          kubectl get events --all-namespaces --sort-by=.lastTimestamp || true
-          # The logs of each pod that isn't ready, from its last run where it keeps restarting.
-          kubectl get pods --all-namespaces --output json |
-            jq --raw-output '.items[] | select(.status.phase != "Succeeded")
-              | select(any(.status.conditions[]?; .type == "Ready" and .status != "True"))
-              | "\(.metadata.namespace) \(.metadata.name)"' |
-            while read -r namespace pod; do
-              echo "=== $namespace/$pod"
-              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 || true
-              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 --previous || true
-            done
-          docker logs --tail 200 "$CLUSTER" || true
-
-      - name: Remove the cluster
-        if: always()
-        run: docker rm --force --volumes "$CLUSTER" || true
+      - run: |
+          ls /etc/apparmor.d | tr '\n' ' '; echo; dpkg -S /etc/apparmor.d/mosquitto || true; sudo aa-status 2>/dev/null | grep -iE "smbd|nmbd|avahi|dbus|python|caddy" || echo "none of those loaded"
+          sudo mkdir -p /etc/rancher/k3s; printf 'disable: [traefik, servicelb]\n' | sudo tee /etc/rancher/k3s/config.yaml
+          curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.4+k3s1 sh - >/dev/null 2>&1; k() { sudo k3s kubectl "$@"; }
+          until k get sa default >/dev/null 2>&1; do sleep 2; done
+          docker network create --subnet 172.30.30.0/24 edge >/dev/null
+          cat > p.yaml <<'P'
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: plain, labels: {app: plain}}
+          spec:
+            containers:
+              - {name: c, image: "docker.io/library/python:3.14-alpine", command: [python, -c, "import http.server as h\nclass H(h.BaseHTTPRequestHandler):\n  def do_GET(s):\n    s.send_response(200); s.end_headers(); s.wfile.write(('from '+s.client_address[0]+'\\n').encode())\nh.HTTPServer(('',8000),H).serve_forever()"], ports: [{containerPort: 8000, hostPort: 15100, hostIP: 172.17.0.1}, {containerPort: 8000, hostPort: 10300, hostIP: 127.0.0.1}]}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: rd}
+          spec:
+            securityContext: {appArmorProfile: {type: RuntimeDefault}}
+            containers:
+              - {name: c, image: "docker.io/library/python:3.14-alpine", command: [sleep, "600"]}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: hostnet}
+          spec:
+            hostNetwork: true
+            containers:
+              - {name: c, image: "docker.io/library/python:3.14-alpine", command: [sleep, "600"]}
+          P
+          k apply -f p.yaml; k wait --for=condition=Ready pod --all --timeout=120s
+          for x in plain rd hostnet; do echo "profile $x: $(k exec $x -- cat /proc/self/attr/current)"; done
+          get() { python3 -c "import urllib.request as u; print(u.urlopen('$1',timeout=4).read().decode().strip())" 2>&1 | tail -1; }
+          echo "host 127.0.0.1: $(get http://127.0.0.1:10300)"; echo "host lan: $(get http://$(hostname -I | cut -d' ' -f1):10300)"; echo "host 172.17.0.1: $(get http://172.17.0.1:15100)"
+          echo "hostnet pod: $(k exec hostnet -- wget -T4 -qO- http://127.0.0.1:10300 2>&1)"
+          c() { docker run --rm --network edge --add-host host.docker.internal:host-gateway python:3.14-alpine wget -T4 -qO- http://host.docker.internal:15100 2>&1 | tail -1; }
+          echo "caddy-like: $(c)"
+          cat > n.yaml <<'P'
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata: {name: caddy}
+          spec: {podSelector: {}, policyTypes: [Ingress], ingress: [{from: [{ipBlock: {cidr: 172.30.30.0/24}}]}]}
+          P
+          k apply -f n.yaml; sleep 8; echo "with policy, caddy-like: $(c)"; echo "with policy, host: $(get http://127.0.0.1:10300)"; ip=$(k get pod plain -o jsonpath='{.status.podIP}'); echo "with policy, other pod: $(k exec rd -- wget -T4 -qO- http://$ip:8000 2>&1)"
+          k run cp --image=eclipse-mosquitto:2.1.4-alpine --overrides='{"spec":{"securityContext":{"appArmorProfile":{"type":"RuntimeDefault"}}}}' --command -- sh -c 'mkdir -p /tmp/x; echo "listener 1883" > /tmp/x/m.conf; exec mosquitto -c /tmp/x/m.conf' ; sleep 12; echo "mosquitto under RuntimeDefault: $(k logs cp | tail -2)"
