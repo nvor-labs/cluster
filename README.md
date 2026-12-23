@@ -5,6 +5,7 @@ What runs on the k3s cluster. Argo CD applies `main` as soon as it changes, so m
 - `root.yaml`: the Argo CD Application that deploys everything in `apps/`. Applied by hand, once.
 - `apps/`: one Argo CD Application per app, each naming the folder its manifests are in, or a Helm chart.
 - `countdown/`: countdown's manifests, in the namespace `countdown`. `kustomization.yaml` has the versions that run.
+- `devices/`: offers the host's devices, for VPNs and transcoding, to the pods that ask for one.
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
   Matrix, Beszel, Time Machine, the GitHub dashboard, n8n, the passport watcher and the DNS record. Caddy, in
   [home-stack](https://github.com/nvor-labs/home-stack), has their routes.

@@ -6,7 +6,7 @@
   "kubernetes": {
     "description": "The manifests' images. Renovate reads none of them unless it's told where they are",
     "managerFilePatterns": [
-      "/^(countdown|home|logs)/[^/]+\\.yaml$/"
+      "/^(countdown|devices|home|logs)/[^/]+\\.yaml$/"
     ]
   },
   "argocd": {

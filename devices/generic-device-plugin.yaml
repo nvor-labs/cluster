@@ -1,0 +1,66 @@
+# Offers the host's devices to pods, which ask for one under `resources.limits`, such as `devic.es/tun: 1`. Without it,
+# a pod has to be privileged to open one, which gives it the whole host. From the project's own manifest:
+# https://github.com/squat/generic-device-plugin
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: generic-device-plugin
+spec:
+  selector:
+    matchLabels:
+      app: generic-device-plugin
+  template:
+    metadata:
+      labels:
+        app: generic-device-plugin
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+          effect: NoExecute
+        - operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: generic-device-plugin
+          image: ghcr.io/squat/generic-device-plugin:0.3.0
+          # `count` is how many pods may have the same device at once.
+          args:
+            - --domain=devic.es
+            # For VPNs.
+            - --device
+            - '{"name": "tun", "groups": [{"count": 10, "paths": [{"path": "/dev/net/tun"}]}]}'
+            # The graphics chip, for transcoding video.
+            - --device
+            - '{"name": "dri", "groups": [{"count": 10, "paths": [{"path": "/dev/dri/renderD128"}]}]}'
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              memory: 16Mi
+          volumeMounts:
+            - name: device-plugins
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: dev
+              mountPath: /dev
+      volumes:
+        - name: device-plugins
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+            type: Directory
+        - name: dev
+          hostPath:
+            path: /dev
+            type: Directory
