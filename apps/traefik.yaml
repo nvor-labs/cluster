@@ -1,0 +1,90 @@
+# Traefik, the way in to everything on vorkinn.org and countdown.build. Each app's folder has its Ingresses, which say
+# what it serves where, and whether it's behind a login. traefik/ has what they share.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://traefik.github.io/charts
+    chart: traefik
+    targetRevision: 43.3.1
+    helm:
+      valuesObject:
+        nodeSelector:
+          kubernetes.io/hostname: nikolai-server
+        # Two can't have the same port on the host.
+        updateStrategy:
+          type: Recreate
+        global:
+          checkNewVersion: false
+        ports:
+          # Port 80 on the host is Homepage's.
+          web:
+            enabled: false
+          websecure:
+            # Only on the server's address at home, which the router forwards port 443 to. Tailscale has port 443 on its
+            # own address.
+            hostIP: 192.168.0.61
+            # Caddy (home-stack) still has 443.
+            hostPort: 8443
+            http:
+              # Remote_User is Remote-User to a Python app, so a visitor could still pass for someone with it.
+              aliasHeadersStrategy: delete
+              middlewares:
+                - traefik-no-login-headers@kubernetescrd
+              tls:
+                certResolver: letsencrypt
+                domains:
+                  - main: vorkinn.org
+                    sans:
+                      - "*.vorkinn.org"
+                  - main: countdown.build
+                    sans:
+                      - "*.countdown.build"
+            transport:
+              respondingTimeouts:
+                # An upload may take longer than the minute it gives by default.
+                readTimeout: 0s
+        service:
+          enabled: false
+        providers:
+          kubernetesIngress:
+            # For Devi, which is still in Docker.
+            allowExternalNameServices: true
+            # Argo CD waits for each Ingress to have an address.
+            ingressEndpoint:
+              ip: 192.168.0.61
+        # Let's Encrypt checks a DNS record, so it can give a certificate for every name under a domain. A lost one is
+        # simply asked for again.
+        certificatesResolvers:
+          letsencrypt:
+            acme:
+              storage: /data/acme.json
+              dnsChallenge:
+                provider: cloudflare
+                resolvers:
+                  - 1.1.1.1:53
+                  - 8.8.8.8:53
+        persistence:
+          enabled: true
+          storageClass: local-path
+        env:
+          - name: CF_DNS_API_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: cloudflare
+                key: CF_DNS_API_TOKEN
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Its custom resource definitions are too big for a client-side apply.
+      - ServerSideApply=true

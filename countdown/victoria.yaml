@@ -17,7 +17,7 @@ spec:
     metadata:
       labels:
         app: victoria-logs
-        behind-caddy: "true"
+        behind-traefik: "true"
     spec:
       nodeSelector:
         kubernetes.io/hostname: nikolai-server
@@ -80,7 +80,7 @@ spec:
     metadata:
       labels:
         app: victoria-metrics
-        behind-caddy: "true"
+        behind-traefik: "true"
     spec:
       nodeSelector:
         kubernetes.io/hostname: nikolai-server

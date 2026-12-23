@@ -1,0 +1,372 @@
+# What's served at each address. Behind `login`, only who Tinyauth lets in: members of the group its annotations name.
+# Without those annotations, it lets no one in.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: login
+spec:
+  forwardAuth:
+    address: http://tinyauth.home.svc.cluster.local:3000/api/auth/traefik
+    authResponseHeaders:
+      - Remote-User
+      - Remote-Name
+      - Remote-Email
+      - Remote-Groups
+      - Remote-Sub
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pocket-id
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: id.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: pocket-id
+                port:
+                  number: 1411
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tinyauth
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: tauth.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tinyauth
+                port:
+                  number: 3000
+---
+# Beszel signs in whoever Tinyauth's Remote-Email names.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: beszel
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: home-login@kubernetescrd
+    tinyauth.apps.beszel.oauth.groups: admins
+    tinyauth.apps.beszel.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: beszel.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: beszel
+                port:
+                  number: 8090
+---
+# No `login`: Matrix's apps can't get past a browser's login page. They find the server through vorkinn.org itself.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: matrix
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: matrix.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: matrix
+                port:
+                  number: 8008
+    - host: vorkinn.org
+      http:
+        paths:
+          - path: /.well-known/matrix/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: matrix
+                port:
+                  number: 8008
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: element
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: home-element-headers@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: chat.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: element
+                port:
+                  number: 8080
+---
+# What Element's docs ask the web server to add. No page from elsewhere may frame it (clickjacking).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: element-headers
+spec:
+  headers:
+    customResponseHeaders:
+      X-Frame-Options: SAMEORIGIN
+      X-Content-Type-Options: nosniff
+      Content-Security-Policy: frame-ancestors 'self'
+---
+# No `login`: its phone app can't get past one, so it keeps its own.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: home-assistant
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: home.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: home-assistant
+                port:
+                  number: 8123
+---
+# Some apps look for its sign-in at /authorize and /token.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: home-assistant-authorize
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: home-home-assistant-authorize@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: home.vorkinn.org
+      http:
+        paths:
+          - path: /authorize
+            pathType: Exact
+            backend:
+              service:
+                name: home-assistant
+                port:
+                  number: 8123
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: home-assistant-token
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: home-home-assistant-token@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: home.vorkinn.org
+      http:
+        paths:
+          - path: /token
+            pathType: Exact
+            backend:
+              service:
+                name: home-assistant
+                port:
+                  number: 8123
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: home-assistant-authorize
+spec:
+  redirectRegex:
+    regex: ^(https://[^/]+)/authorize
+    replacement: ${1}/auth/authorize
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: home-assistant-token
+spec:
+  replacePath:
+    path: /auth/token
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: github-dashboard
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: home-login@kubernetescrd
+    tinyauth.apps.github.oauth.groups: admins
+    tinyauth.apps.github.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: github.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: github-dashboard
+                port:
+                  number: 8080
+---
+# GitHub calls this one, and the app checks its signature.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: github-dashboard-webhook
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: github.vorkinn.org
+      http:
+        paths:
+          - path: /api/github/webhook
+            pathType: Exact
+            backend:
+              service:
+                name: github-dashboard
+                port:
+                  number: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: n8n
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: home-login@kubernetescrd
+    tinyauth.apps.n8n.oauth.groups: admins
+    tinyauth.apps.n8n.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: n8n.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: n8n
+                port:
+                  number: 5678
+---
+# What a webhook returns is public.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: n8n-webhooks
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: n8n.vorkinn.org
+      http:
+        paths:
+          - path: /webhook/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: n8n
+                port:
+                  number: 5678
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: devi
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: devi.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devi
+                port:
+                  number: 8090
+---
+# Devi is still in Docker, at the host's address on Docker's own network, which nothing off the host can reach.
+apiVersion: v1
+kind: Service
+metadata:
+  name: devi
+spec:
+  type: ExternalName
+  externalName: 172.17.0.1
+  ports:
+    - port: 8090
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sites
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sites
+                port:
+                  number: 8080
+    - host: the-max-mix.countdown.build
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sites
+                port:
+                  number: 8080
+---
+# Any name no other Ingress has, which is what the low priority is for.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sites-any
+  annotations:
+    traefik.ingress.kubernetes.io/router.priority: "1"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: "*.vorkinn.org"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sites
+                port:
+                  number: 8080

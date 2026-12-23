@@ -1,5 +1,5 @@
-# The login: Pocket ID, where people sign in with a passkey, and Tinyauth, which Caddy asks about each request to a page
-# behind it. Only Caddy calls them, on the hostPorts, so neither has a Service.
+# The login: Pocket ID, where people sign in with a passkey, and Tinyauth, which Traefik asks about each request to a
+# page behind it.
 #
 # Pocket ID, at https://id.countdown.build. Its data (a SQLite database, keys and uploads) holds every user and passkey,
 # in a volume of Docker's on this host, which each of countdown-server's releases backs up. A second Pocket ID on the
@@ -19,7 +19,7 @@ spec:
     metadata:
       labels:
         app: pocket-id
-        behind-caddy: "true"
+        behind-traefik: "true"
     spec:
       nodeSelector:
         kubernetes.io/hostname: nikolai-server
@@ -90,7 +90,7 @@ spec:
     metadata:
       labels:
         app: tinyauth
-        behind-caddy: "true"
+        behind-traefik: "true"
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -192,3 +192,23 @@ spec:
         - name: tmp
           emptyDir:
             medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pocket-id
+spec:
+  selector:
+    app: pocket-id
+  ports:
+    - port: 1411
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tinyauth
+spec:
+  selector:
+    app: tinyauth
+  ports:
+    - port: 3000

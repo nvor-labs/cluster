@@ -1,16 +1,19 @@
-# The server trusts the Remote-* headers Caddy sets after its login, and the viewers have no login of their own, so only
-# Caddy may reach them. It comes from one of Docker's networks: these are the ranges Docker picks those from, without
-# the home network's.
+# The server trusts the Remote-* headers Traefik sets after its login, and the viewers have no login of their own, so
+# only Traefik may reach them. Until it's gone, Caddy too, from one of Docker's networks: these are the ranges Docker
+# picks those from, without the home network's.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: behind-caddy
+  name: behind-traefik
 spec:
   podSelector:
     matchLabels:
-      behind-caddy: "true"
+      behind-traefik: "true"
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
         - ipBlock:
             cidr: 172.16.0.0/12
         - ipBlock:
@@ -33,7 +36,7 @@ spec:
       ports:
         - port: 5001
 ---
-# Countdown's own pods reach its logs and metrics.
+# Countdown's own pods reach its logs and metrics, `ingest` among them.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

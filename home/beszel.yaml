@@ -111,3 +111,13 @@ spec:
           hostPath:
             path: /srv/appdata/beszel/socket
             type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: beszel
+spec:
+  selector:
+    app: beszel
+  ports:
+    - port: 8090

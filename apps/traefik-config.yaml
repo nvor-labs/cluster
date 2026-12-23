@@ -1,0 +1,24 @@
+# What Traefik (traefik.yaml) needs that its chart doesn't have.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik-config
+  namespace: argocd
+  finalizers:
+    # Deleting this file removes what it deployed too.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:nvor-labs/cluster.git
+    targetRevision: main
+    path: traefik
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

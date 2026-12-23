@@ -1,0 +1,60 @@
+# vmauth, which lets the machines that send logs and metrics from outside in, by their token, and passes each on to
+# VictoriaLogs or VictoriaMetrics (config/ingest.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ingest
+  template:
+    metadata:
+      labels:
+        app: ingest
+        behind-traefik: "true"
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: vmauth
+          image: docker.io/victoriametrics/vmauth:v1.159.0
+          args:
+            - -auth.config=/etc/vmauth/ingest.yaml
+            - -loggerFormat=json
+          envFrom:
+            - secretRef:
+                name: ingest
+          ports:
+            - containerPort: 8427
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8427
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 32Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/vmauth
+      volumes:
+        - name: config
+          configMap:
+            name: ingest
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingest
+spec:
+  selector:
+    app: ingest
+  ports:
+    - port: 8427

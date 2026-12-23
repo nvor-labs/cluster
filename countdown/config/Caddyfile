@@ -1,0 +1,20 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	handle /wizard/* {
+		root * /srv
+		@assets path /wizard/*/assets/*
+		header Cache-Control no-cache
+		header @assets Cache-Control "max-age=31536000, immutable"
+		file_server {
+			hide .*
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

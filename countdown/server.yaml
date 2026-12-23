@@ -19,7 +19,7 @@ spec:
     metadata:
       labels:
         app: countdown-server
-        behind-caddy: "true"
+        behind-traefik: "true"
     spec:
       # The database's directory is on this host.
       nodeSelector:
@@ -167,6 +167,16 @@ spec:
       port: 5000
     - name: internal
       port: 5001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db-viewer
+spec:
+  selector:
+    app: countdown-server
+  ports:
+    - port: 8080
 ---
 # Cuts the Bikes tab's maps, which the server serves.
 apiVersion: apps/v1

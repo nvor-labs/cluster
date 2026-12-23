@@ -14,7 +14,7 @@ spec:
     metadata:
       labels:
         app: redis-viewer
-        behind-caddy: "true"
+        behind-traefik: "true"
     spec:
       nodeSelector:
         kubernetes.io/hostname: nikolai-server
@@ -79,3 +79,13 @@ spec:
         - name: data
           emptyDir:
             medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-viewer
+spec:
+  selector:
+    app: redis-viewer
+  ports:
+    - port: 5540

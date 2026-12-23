@@ -13,7 +13,19 @@ a folder it can't write.
 | Beszel | `https://beszel.vorkinn.org` | Tinyauth, then as the Beszel user with the same email |
 | GitHub dashboard | `https://github.vorkinn.org` | Tinyauth, then GitHub. `/api/github/webhook` has none, and checks GitHub's signature |
 | n8n | `https://n8n.vorkinn.org` | Tinyauth, then its owner's. `/webhook/` has none |
+| Static sites | `https://<name>.vorkinn.org`, `https://vorkinn.org/lyrics/` | None: they're public |
 | Time Machine | `smb://192.168.0.61/TimeMachine` | `timemachine`, and its password in OpenBao |
+
+Tinyauth lets in the members of the Pocket ID group that an address's Ingress names (`ingress.yaml`). `id.vorkinn.org`
+and `tauth.vorkinn.org` are permanent: passkeys are bound to the first, and Tinyauth's cookie and Pocket ID's client for
+it (callback `https://tauth.vorkinn.org/api/oauth/callback/pocketid`) to the second.
+
+## Static sites
+
+`sites` serves `https://<name>.vorkinn.org` from `/srv/sites/<name>`, for any name no Ingress has. An app's release
+workflow copies its build to `/srv/releases/<name>/<commit>` and links the first to it, as the user `deploy`, which
+server-config makes. `vorkinn.org` serves the pages in `config/sites`, each a file in `kustomization.yaml` and a mount in
+`sites.yaml`.
 
 ## Pocket ID
 

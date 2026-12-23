@@ -1,0 +1,131 @@
+# Tinyauth, at https://tauth.vorkinn.org: the login in front of everything on vorkinn.org that has none of its own. It
+# sends whoever isn't signed in to Pocket ID, and lets them into an app if they're in its group. It only keeps who is
+# signed in: after a restart, they're sent through Pocket ID again.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tinyauth
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: tinyauth
+  template:
+    metadata:
+      labels:
+        app: tinyauth
+    spec:
+      serviceAccountName: tinyauth
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: tinyauth
+          image: ghcr.io/tinyauthapp/tinyauth:v5.2.0
+          env:
+            - name: TINYAUTH_APPURL
+              value: https://tauth.vorkinn.org
+            # It reads who may use an app from the annotations on that app's Ingress.
+            - name: TINYAUTH_LABELPROVIDER
+              value: kubernetes
+            - name: TINYAUTH_AUTH_ACLS_POLICY
+              value: deny
+            # The pods' network, where Traefik is.
+            - name: TINYAUTH_AUTH_TRUSTEDPROXIES
+              value: 10.42.0.0/16
+            - name: TINYAUTH_AUTH_SECURECOOKIE
+              value: "true"
+            - name: TINYAUTH_OAUTH_AUTOREDIRECT
+              value: pocketid
+            - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_NAME
+              value: Pocket ID
+            - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_AUTHURL
+              value: https://id.vorkinn.org/authorize
+            - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_TOKENURL
+              value: https://id.vorkinn.org/api/oidc/token
+            - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_USERINFOURL
+              value: https://id.vorkinn.org/api/oidc/userinfo
+            - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_REDIRECTURL
+              value: https://tauth.vorkinn.org/api/oauth/callback/pocketid
+            - name: TINYAUTH_OAUTH_PROVIDERS_POCKETID_SCOPES
+              value: openid email profile groups
+            # Tinyauth 5.1 let no one into an app that only had groups (its issue #1016), so everyone is on the
+            # whitelists, here and in the annotations, and the group is the rule.
+            - name: TINYAUTH_OAUTH_WHITELIST
+              value: /.*/
+          envFrom:
+            - secretRef:
+                name: tinyauth
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /api/healthz
+              port: 3000
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir:
+            medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tinyauth
+spec:
+  selector:
+    app: tinyauth
+  ports:
+    - port: 3000
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tinyauth
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tinyauth
+rules:
+  - apiGroups:
+      - networking.k8s.io
+    resources:
+      - ingresses
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tinyauth
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tinyauth
+subjects:
+  - kind: ServiceAccount
+    name: tinyauth
+    namespace: home

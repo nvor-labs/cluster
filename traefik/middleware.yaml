@@ -1,0 +1,17 @@
+# Taken out of every request as it comes in. Apps behind a login take whoever these name for the person signed in, so
+# only Tinyauth may set them, and it does after this.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: no-login-headers
+spec:
+  headers:
+    customRequestHeaders:
+      Remote-User: ""
+      Remote-Name: ""
+      Remote-Email: ""
+      Remote-Groups: ""
+      Remote-Sub: ""
+      X-Authentik-Uid: ""
+      X-Authentik-Username: ""
+      X-Authentik-Email: ""

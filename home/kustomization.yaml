@@ -7,12 +7,15 @@ resources:
   - embassy-watcher.yaml
   - github-dashboard.yaml
   - home-assistant.yaml
+  - ingress.yaml
   - matrix.yaml
   - n8n.yaml
   - network-policy.yaml
   - pocket-id.yaml
   - secrets.yaml
+  - sites.yaml
   - timemachine.yaml
+  - tinyauth.yaml
 
 # The dashboard's release, which its release workflow moves (.github/workflows/bump.yml).
 images:
@@ -27,7 +30,26 @@ configMapGenerator:
   - name: n8n-workflows
     files:
       - config/n8n/nav-jobs.json
+  - name: sites
+    files:
+      - config/sites/Caddyfile
+      - lyrics.html=config/sites/lyrics/index.html
   # An empty file, which tells s6 in Time Machine's image not to start a service.
   - name: timemachine-down
     literals:
       - down=
+
+patches:
+  # Kubernetes would otherwise give each pod variables named after the Services, and some apps read theirs as settings:
+  # n8n takes N8N_PORT for its own.
+  - target:
+      kind: Deployment
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            enableServiceLinks: false
