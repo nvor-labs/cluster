@@ -19,7 +19,8 @@
     {
       "description": "Our own images: their releases move them (.github/workflows/bump.yml)",
       "matchPackageNames": [
-        "ghcr.io/nvor-labs/**"
+        "ghcr.io/nvor-labs/**",
+        "ghcr.io/nvorkinn/**"
       ],
       "enabled": false
     }

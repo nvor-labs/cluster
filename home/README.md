@@ -1,7 +1,7 @@
 # home
 
 The home server's own services, on `nikolai-server`. Their data is in the host's `/srv/appdata`, whose folders
-[server-config](https://github.com/nvor-labs/server-config) makes. A few run as a user of their own, and won't start on
+[server-config](https://github.com/nvor-labs/server-config) makes, but for n8n's, a Docker volume. A few run as a user of their own, and won't start on
 a folder it can't write.
 
 | Service | Address | Login |
@@ -11,6 +11,8 @@ a folder it can't write.
 | Matrix | `https://matrix.vorkinn.org` | Pocket ID, through the Matrix app's own sign-in |
 | Element (Matrix in the browser) | `https://chat.vorkinn.org` | The same |
 | Beszel | `https://beszel.vorkinn.org` | Tinyauth, then as the Beszel user with the same email |
+| GitHub dashboard | `https://github.vorkinn.org` | Tinyauth, then GitHub. `/api/github/webhook` has none, and checks GitHub's signature |
+| n8n | `https://n8n.vorkinn.org` | Tinyauth, then its owner's. `/webhook/` has none |
 | Time Machine | `smb://192.168.0.61/TimeMachine` | `timemachine`, and its password in OpenBao |
 
 ## Pocket ID
@@ -38,6 +40,23 @@ made is the admin, who is in the admin room, where `!admin` commands run. A bot 
 with `!admin users issue-token`.
 
 Whoever may use its client in Pocket ID can make an account, so that client is limited to a group.
+
+## GitHub dashboard
+
+Its [repository](https://github.com/nvorkinn/github-dashboard) says what it needs. The GitHub App's private key is in
+OpenBao as the `.pem` file in base64.
+
+## n8n
+
+It runs the workflows in `config/n8n`, and loads them each time it starts. So change one here: an edit made in n8n's own
+editor is lost at the next start, unless it's exported into its file. A new file goes in `kustomization.yaml` too.
+
+`nav-jobs.json` keeps a list of the active software jobs in Oslo from NAV's
+[job vacancy feed](https://navikt.github.io/pam-stilling-feed/), which it reads every 2 hours, and the last 14 days of on
+its first run. The list, newest first, is at `https://n8n.vorkinn.org/webhook/nav-jobs`, where `?since=YYYY-MM-DD` keeps
+the ads first seen from that day on. Contact details are left out, as NAV's
+[terms](https://arbeidsplassen.nav.no/vilkar-api) require for ads that have gone inactive. It uses NAV's public token,
+unless n8n has a `NAV_FEED_TOKEN`.
 
 ## Time Machine
 

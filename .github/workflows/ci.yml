@@ -115,12 +115,14 @@ jobs:
             docker exec "$CLUSTER" mkdir -p "$folder"
             docker exec "$CLUSTER" chown 10002:10002 "$folder"
           done
-          docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/{victoria_logs,victoria_metrics,pocket_id}_data/_data
+          docker exec "$CLUSTER" mkdir -p \
+            /var/lib/docker/volumes/{victoria_logs,victoria_metrics,pocket_id,home_n8n}_data/_data
           docker exec "$CLUSTER" chown 65532:65532 /var/lib/docker/volumes/pocket_id_data/_data
           docker exec "$CLUSTER" mkdir -p /run/dbus /srv/backups/{pocket-id,timemachine} \
             /srv/appdata/{homeassistant,continuwuity,pocket-id/data} \
             /srv/appdata/{beszel/{data,agent,socket},timemachine/samba-{lib,cache}}
-          docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine
+          docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
+            /var/lib/docker/volumes/home_n8n_data/_data
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
@@ -158,14 +160,16 @@ jobs:
             done
 
       # This cluster can't log in to OpenBao, so this makes the Secrets External Secrets would, all with one throwaway
-      # value. It's a valid Fernet key, as countdown-server needs one.
+      # value. It's a valid Fernet key, as countdown-server needs one. The GitHub dashboard stops at a key or a bot
+      # token of the wrong form, but does without them, so it gets none.
       - name: Create the Secrets the apps need
         run: |
           docker exec "$CLUSTER" kubectl get externalsecrets --all-namespaces --output json |
             jq '.items[] |= {
                 apiVersion: "v1", kind: "Secret",
                 metadata: {name: .metadata.name, namespace: .metadata.namespace},
-                stringData: (.spec.data | map({(.secretKey): "Y2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2k="}) | add)
+                stringData: (.spec.data | map({(.secretKey): "Y2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2k="}) | add
+                  | del(.GITHUB_APP_ID, .GITHUB_APP_PRIVATE_KEY, .TELEGRAM_BOT_TOKEN, .TELEGRAM_CHAT_ID))
               }' |
             docker exec --interactive "$CLUSTER" kubectl apply --filename -
 

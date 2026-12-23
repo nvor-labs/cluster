@@ -1,0 +1,98 @@
+{
+  "id": "navJobsOslo00001",
+  "name": "NAV jobs in Oslo",
+  "nodes": [
+    {
+      "id": "6f1c2a10-0000-4000-8000-000000000001",
+      "name": "Every 2 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6f1c2a10-0000-4000-8000-000000000002",
+      "name": "Sync NAV feed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Brings the stored list of active Oslo software ads up to date with NAV's job vacancy feed\n// (https://navikt.github.io/pam-stilling-feed/). The feed has no filters: it is every change to every ad in Norway,\n// so it reads the changes since the last run, drops ads that went inactive or left Oslo, and fetches the full ad for\n// each active Oslo one to decide whether it is a software job.\nconst BASE = 'https://pam-stilling-feed.nav.no';\nconst FIRST_RUN_DAYS = 14;\nconst KEYWORDS =\n  /utvikler|developer|engineer|ingeniør|programmer|backend|software|java|kotlin|python|golang|typescript|plattform|platform|devops/i;\n\nconst state = $getWorkflowStaticData('global');\nstate.ads ??= {};\n\n// The private token, once NAV has issued one, else the public one, which NAV rotates.\nlet token = $env.NAV_FEED_TOKEN;\nif (!token) {\n  const page = await this.helpers.httpRequest({ url: `${BASE}/api/publicToken` });\n  token = String(page).match(/eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+/)?.[0];\n  if (!token) throw new Error('No token in the response of /api/publicToken');\n}\n\nconst get = (url, headers = {}) =>\n  this.helpers.httpRequest({\n    url: url.startsWith('http') ? url : BASE + url,\n    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...headers },\n    json: true,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n  });\n\n// Read the feed from where the last run stopped, keeping the newest entry of each ad.\nlet lastModified = state.lastModified ?? new Date(Date.now() - FIRST_RUN_DAYS * 864e5).toUTCString();\nconst changed = new Map();\nfor (let page = '/api/v1/feed'; page; ) {\n  const res = await get(page, { 'If-Modified-Since': lastModified });\n  if (res.statusCode === 304) break;\n  if (res.statusCode !== 200) throw new Error(`NAV feed answered ${res.statusCode} for ${page}`);\n  for (const item of res.body.items ?? []) changed.set(item._feed_entry.uuid, item);\n  lastModified = res.headers['last-modified'] ?? lastModified;\n  page = res.body.next_url;\n}\n\nconst today = new Date().toISOString().slice(0, 10);\nfor (const [uuid, item] of changed) {\n  const entry = item._feed_entry;\n  if (entry.status !== 'ACTIVE' || entry.municipal?.toUpperCase() !== 'OSLO') {\n    delete state.ads[uuid];\n    continue;\n  }\n  const res = await get(item.url);\n  if (res.statusCode !== 200) throw new Error(`NAV feed answered ${res.statusCode} for ${item.url}`);\n  const ad = res.body.ad_content ?? res.body.json ?? res.body;\n  const isIt = (ad.occupationCategories ?? []).some((c) => c.level1 === 'IT');\n  if (!isIt && !KEYWORDS.test(`${ad.title} ${ad.jobtitle ?? ''}`)) {\n    delete state.ads[uuid];\n    continue;\n  }\n  state.ads[uuid] = {\n    title: ad.title,\n    employer: ad.employer?.name ?? entry.businessName,\n    location: (ad.workLocations ?? []).map((l) => l.city ?? l.municipal).filter(Boolean).join(', '),\n    occupations: (ad.occupationCategories ?? []).map((c) => [c.level1, c.level2].filter(Boolean).join(' / ')),\n    published: ad.published,\n    applicationDue: ad.applicationDue,\n    expires: ad.expires,\n    link: `https://arbeidsplassen.nav.no/stillinger/stilling/${uuid}`,\n    applicationUrl: ad.applicationUrl,\n    firstSeen: state.ads[uuid]?.firstSeen ?? today,\n  };\n}\n\nconst now = new Date().toISOString();\nfor (const [uuid, ad] of Object.entries(state.ads)) {\n  if (ad.expires && ad.expires < now) delete state.ads[uuid];\n}\nstate.lastModified = lastModified;\n\nreturn [{ json: { changes: changed.size, ads: Object.keys(state.ads).length } }];\n"
+      }
+    },
+    {
+      "id": "6f1c2a10-0000-4000-8000-000000000003",
+      "name": "GET /webhook/nav-jobs",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "webhookId": "6f1c2a10-0000-4000-8000-0000000000aa",
+      "parameters": {
+        "path": "nav-jobs",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "6f1c2a10-0000-4000-8000-000000000004",
+      "name": "List ads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        240
+      ],
+      "parameters": {
+        "jsCode": "// The stored ads, newest first. ?since=YYYY-MM-DD keeps only those first seen on or after that day.\nconst since = $json.query?.since ?? '';\nconst ads = Object.entries($getWorkflowStaticData('global').ads ?? {})\n  .map(([uuid, ad]) => ({ uuid, ...ad }))\n  .filter((ad) => ad.firstSeen >= since)\n  .sort((a, b) => b.firstSeen.localeCompare(a.firstSeen) || (b.published ?? '').localeCompare(a.published ?? ''));\nreturn [{ json: { count: ads.length, ads } }];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Every 2 hours": {
+      "main": [
+        [
+          {
+            "node": "Sync NAV feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /webhook/nav-jobs": {
+      "main": [
+        [
+          {
+            "node": "List ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "active": false,
+  "pinData": {}
+}
