@@ -178,6 +178,16 @@ jobs:
           kubectl get all --all-namespaces --output wide || true
           kubectl describe pods --all-namespaces || true
           kubectl get events --all-namespaces --sort-by=.lastTimestamp || true
+          # The logs of each pod that isn't ready, from its last run where it keeps restarting.
+          kubectl get pods --all-namespaces --output json |
+            jq --raw-output '.items[] | select(.status.phase != "Succeeded")
+              | select(any(.status.conditions[]?; .type == "Ready" and .status != "True"))
+              | "\(.metadata.namespace) \(.metadata.name)"' |
+            while read -r namespace pod; do
+              echo "=== $namespace/$pod"
+              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 || true
+              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 --previous || true
+            done
           docker logs --tail 200 "$CLUSTER" || true
 
       - name: Remove the cluster
