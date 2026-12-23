@@ -1,7 +1,7 @@
 # countdown-server: the settings site and the screens' API. Its database is a SQLite file which only one server may have
 # open, so there is one replica, and an update stops the old pod before it starts the new one.
 #
-# Caddy and the login are still in Docker Compose on nikolai-server. 172.17.0.1 is that host's address on Docker's own
+# Caddy is still in Docker Compose on nikolai-server. 172.17.0.1 is that host's address on Docker's own
 # network, which nothing off the host can reach: countdown-server's docker-compose.cluster.yml sends Caddy's requests to
 # the hostPorts on it, here and in the other files.
 apiVersion: apps/v1
