@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - fluent-bit.yaml
+
+# Generated, so that a change to the configuration restarts Fluent Bit.
+configMapGenerator:
+  - name: fluent-bit
+    files:
+      - config/fluent-bit.yaml
+      - config/parsers.yaml
