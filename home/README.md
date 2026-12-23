@@ -41,8 +41,8 @@ Whoever may use its client in Pocket ID can make an account, so that client is l
 
 ## Voice
 
-Whisper turns speech into text and Piper text into speech, for Home Assistant's voice assistant. Home Assistant has each
-as a Wyoming Protocol integration, at `127.0.0.1` and port 10300 (Whisper) or 10200 (Piper).
+Piper turns text into speech for Home Assistant, which has it as a Wyoming Protocol integration, at `127.0.0.1` and port
+10200. Nothing here turns speech into text.
 
 ## Time Machine
 
