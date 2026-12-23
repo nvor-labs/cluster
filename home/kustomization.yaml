@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - beszel.yaml
   - cloudflare-ddns.yaml
+  - embassy-watcher.yaml
   - github-dashboard.yaml
   - home-assistant.yaml
   - matrix.yaml
