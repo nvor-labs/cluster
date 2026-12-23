@@ -60,8 +60,6 @@ spec:
                 name: matrix
           ports:
             - containerPort: 8008
-              hostIP: 172.17.0.1
-              hostPort: 15103
           readinessProbe:
             httpGet:
               path: /_matrix/client/versions
@@ -113,8 +111,6 @@ spec:
               value: "8080"
           ports:
             - containerPort: 8080
-              hostIP: 172.17.0.1
-              hostPort: 15104
           readinessProbe:
             httpGet:
               path: /

@@ -1,9 +1,6 @@
 # Pocket ID, at https://id.vorkinn.org: the login for everything on vorkinn.org, OpenBao's included, where people sign
 # in with a passkey. Its data (a SQLite database, keys and uploads) holds every user and passkey. A second Pocket ID on
 # the same data stops at once. Its hostname is permanent, as passkeys are bound to it.
-#
-# Caddy and Tinyauth are still in Docker Compose (home-stack). Caddy sends its requests to the hostPorts, here and in
-# the other files: 172.17.0.1 is the host's address on Docker's own network, which nothing off the host can reach.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -40,8 +37,6 @@ spec:
                 name: pocket-id
           ports:
             - containerPort: 1411
-              hostIP: 172.17.0.1
-              hostPort: 15100
           readinessProbe:
             httpGet:
               path: /healthz
