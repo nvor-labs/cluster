@@ -17,13 +17,13 @@ resources:
 images:
   # countdown-server's
   - name: ghcr.io/nvor-labs/countdown-server
-    newTag: v3.157.0
+    newTag: v3.159.0
   - name: ghcr.io/nvor-labs/countdown-server-fluent-bit
-    newTag: v3.157.0
+    newTag: v3.159.0
   - name: ghcr.io/nvor-labs/countdown-server-sqlite-web
-    newTag: v3.157.0
+    newTag: v3.159.0
   - name: ghcr.io/nvor-labs/countdown-server-victoria-metrics
-    newTag: v3.157.0
+    newTag: v3.159.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes
     newTag: v2.100.0
