@@ -77,6 +77,9 @@ spec:
                 name: redis
             - secretRef:
                 name: internal
+            # Binable's key, the bins provider's: the server checks a household address outside Norway with it.
+            - secretRef:
+                name: binable
           ports:
             - containerPort: 5000
               hostIP: 172.17.0.1
