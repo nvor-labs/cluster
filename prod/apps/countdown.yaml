@@ -22,3 +22,7 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      # Only what changed is applied. The providers and renderers roll out in groups here (prod/countdown), and Argo CD
+      # waits for each group it applies to be healthy. If it applied everything each time, a new version of theirs
+      # would also wait for whatever else in countdown isn't healthy.
+      - ApplyOutOfSyncOnly=true
