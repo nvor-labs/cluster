@@ -1,5 +1,8 @@
-# The fields are those of countdown-server's Fluent Bit, which does the same for Docker's containers on the host: every
-# record has `service` and `host`, and a JSON line's own fields as the app wrote them. `namespace` is the cluster's own.
+# What the node has to tell: every pod's log and the log of every container Docker still runs on the host, to
+# VictoriaLogs, and the host's metrics with Fluent Bit's own, to VictoriaMetrics.
+#
+# Every log record has `host` and, where its source names one, `service`, and a JSON line's own fields as the app wrote
+# them. `namespace` is the cluster's own.
 service:
   flush: 1
   log_level: warn
@@ -7,19 +10,47 @@ service:
 
 pipeline:
   inputs:
+    # Both logs are read by looking for new lines, not with inotify: a host gives all its pods together only so many
+    # inotify instances, and where they have run out, a tail that wants one doesn't start.
     - name: tail
       path: /var/log/containers/*.log
       path_key: file
       multiline.parser: cri
       tag: pods
       db: /state/pods.db
+      inotify_watcher: false
       read_from_head: true
       mem_buf_limit: 16MB
       skip_long_lines: true
       refresh_interval: 10
+    # Docker's containers, where the host has any: what isn't in the cluster.
+    - name: tail
+      path: /var/lib/docker/containers/*/*-json.log
+      parser: docker
+      tag: docker
+      db: /state/docker.db
+      inotify_watcher: false
+      mem_buf_limit: 16MB
+      skip_long_lines: true
+      refresh_interval: 10
+    # Each input's mem_buf_limit caps what it holds while an output retries (retry_limit: false, below): past it, the
+    # input pauses and drops until the backlog is sent, rather than growing without bound while a store is down.
+    - name: fluentbit_metrics
+      tag: metrics
+      scrape_interval: 30
+      mem_buf_limit: 8MB
+    # The host's, read from its /proc and /sys. Only the collectors that work in a container: the defaults also include
+    # cpufreq and systemd, which log errors on every start where the host has no cpufreq or the pod no D-Bus socket.
+    - name: node_exporter_metrics
+      tag: metrics
+      metrics: cpu,meminfo,loadavg,filesystem,diskstats,netdev,uname,time
+      path.procfs: /host/proc
+      path.sysfs: /host/sys
+      scrape_interval: 30
+      mem_buf_limit: 8MB
 
   filters:
-    # `service` and `namespace`, from the file's name. The first of the two parsers that matches is used.
+    # A pod's `service` and `namespace`, from the file's name. The first of the two parsers that matches is used.
     - name: parser
       match: pods
       key_name: file
@@ -36,18 +67,27 @@ pipeline:
         - _p
     # A JSON line's fields. Any other line stays in `log`.
     - name: parser
-      match: pods
+      match_regex: ^(pods|docker)$
       key_name: log
       parser: json_log
       reserve_data: true
       preserve_key: false
+    # Docker puts a container's log tag (its name, where its logging options set one) in attrs.tag: that is its
+    # `service`.
+    - name: nest
+      match: docker
+      operation: lift
+      nested_under: attrs
     - name: modify
-      match: pods
+      match: docker
+      rename: tag service
+    - name: modify
+      match_regex: ^(pods|docker)$
       add: host ${NODE_NAME}
 
   outputs:
     - name: http
-      match: pods
+      match_regex: ^(pods|docker)$
       host: victoria-logs.countdown.svc
       port: 9428
       uri: /insert/jsonline?_stream_fields=service,host&_msg_field=_msg,msg,event,log&_time_field=date
@@ -55,4 +95,11 @@ pipeline:
       json_date_key: date
       json_date_format: iso8601
       compress: gzip
+      retry_limit: false
+    - name: prometheus_remote_write
+      match: metrics
+      host: victoria-metrics.countdown.svc
+      port: 8428
+      uri: /api/v1/write
+      # Kept and retried until VictoriaMetrics takes them, as the logs above are, so a restart of it loses no metrics.
       retry_limit: false

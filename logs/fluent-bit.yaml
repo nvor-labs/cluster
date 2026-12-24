@@ -1,4 +1,5 @@
-# Sends every pod's log to VictoriaLogs, one Fluent Bit per node.
+# One Fluent Bit per node. It sends every pod's log, and the log of every container Docker still runs on the host, to
+# VictoriaLogs, and the host's metrics to VictoriaMetrics.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -13,6 +14,10 @@ spec:
         app: fluent-bit
     spec:
       automountServiceAccountToken: false
+      # On the host's network, so that the metrics have the host's own network interfaces and name, not the pod's. It
+      # listens on nothing. The cluster's DNS still finds the two stores for it.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       containers:
         - name: fluent-bit
           image: docker.io/fluent/fluent-bit:5.2.2
@@ -37,6 +42,15 @@ spec:
             - name: logs
               mountPath: /var/log
               readOnly: true
+            - name: docker-logs
+              mountPath: /var/lib/docker/containers
+              readOnly: true
+            - name: proc
+              mountPath: /host/proc
+              readOnly: true
+            - name: sys
+              mountPath: /host/sys
+              readOnly: true
             - name: state
               mountPath: /state
       volumes:
@@ -46,6 +60,19 @@ spec:
         - name: logs
           hostPath:
             path: /var/log
+            type: Directory
+        # Empty, and made if it has to be, on a host without Docker.
+        - name: docker-logs
+          hostPath:
+            path: /var/lib/docker/containers
+            type: DirectoryOrCreate
+        - name: proc
+          hostPath:
+            path: /proc
+            type: Directory
+        - name: sys
+          hostPath:
+            path: /sys
             type: Directory
         # How far into each log it has read, so a restart neither repeats nor skips any.
         - name: state
