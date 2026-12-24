@@ -7,5 +7,12 @@ parsers:
   - name: pod
     format: regex
     regex: '^/var/log/containers/(?<service>[^_]+?)(-[a-z0-9]{6,10}-[a-z0-9]{5})?_(?<namespace>[^_]+)_countdown-[0-9a-f]{64}\.log$'
+  # A line of Docker's own log files.
+  - name: docker
+    format: json
+    time_key: time
+    time_format: "%Y-%m-%dT%H:%M:%S.%L"
+    time_keep: false
+  # Lifts the fields of a JSON log line (the `log` key).
   - name: json_log
     format: json

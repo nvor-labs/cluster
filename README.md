@@ -10,7 +10,8 @@ Argo CD applies `main` as soon as it changes, so merging is deploying.
 - `devices/`: offers the host's devices, for VPNs and transcoding, to the pods that ask for one.
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
   Matrix, Beszel, Time Machine, the GitHub dashboard, n8n, the passport watcher, the static sites and the DNS record.
-- `logs/`: Fluent Bit, which sends every pod's log to VictoriaLogs. `config/` is its own configuration, not manifests.
+- `logs/`: Fluent Bit, which sends every pod's log, and the log of every container Docker still runs on the host, to
+  VictoriaLogs, and the host's metrics to VictoriaMetrics. `config/` is its own configuration, not manifests.
 
 - `traefik/`: what Traefik, the way in to all of it, needs besides its chart (`apps/traefik.yaml`).
 - `prod/`: production's cluster, below.

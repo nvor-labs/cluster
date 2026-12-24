@@ -68,20 +68,5 @@ spec:
             cidr: 192.168.0.0/16
             except:
               - 192.168.0.0/24
----
-# And the cluster's log collector (logs/).
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: victoria-logs-collector
-spec:
-  podSelector:
-    matchLabels:
-      app: victoria-logs
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: logs
-      ports:
-        - port: 9428
+# The cluster's log collector (logs/) needs no rule: it is on the node's own network, and a NetworkPolicy doesn't hold
+# back the node a pod runs on.
