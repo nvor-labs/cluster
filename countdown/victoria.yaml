@@ -64,7 +64,8 @@ spec:
   ports:
     - port: 9428
 ---
-# VictoriaMetrics, at https://metrics.countdown.build. It keeps a month. Its arguments are the image's.
+# VictoriaMetrics, at https://metrics.countdown.build. It keeps a month, its default, and scrapes nothing: metrics are
+# pushed to it. Its Dashboards tab shows config/screens.json, which it reads each time the page loads.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -87,7 +88,12 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: victoria-metrics
-          image: ghcr.io/nvor-labs/countdown-server-victoria-metrics
+          image: docker.io/victoriametrics/victoria-metrics:v1.159.0
+          args:
+            - -httpListenAddr=0.0.0.0:8428
+            - -storageDataPath=/victoria-metrics-data
+            - -vmui.customDashboardsPath=/vmui-dashboards
+            - -loggerFormat=json
           ports:
             - containerPort: 8428
               hostIP: 172.17.0.1
@@ -108,11 +114,16 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /victoria-metrics-data
+            - name: dashboards
+              mountPath: /vmui-dashboards
       volumes:
         - name: data
           hostPath:
             path: /var/lib/docker/volumes/victoria_metrics_data/_data
             type: Directory
+        - name: dashboards
+          configMap:
+            name: victoria-metrics
 ---
 apiVersion: v1
 kind: Service
@@ -124,7 +135,8 @@ spec:
   ports:
     - port: 8428
 ---
-# Fluent Bit, which takes the renderers' metrics as OTLP and passes them on to VictoriaMetrics. It keeps nothing.
+# Fluent Bit, which takes the renderers' metrics as OTLP and passes them on to VictoriaMetrics (config/otlp.yaml). It
+# keeps nothing.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -142,9 +154,9 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: fluent-bit-otlp
-          image: ghcr.io/nvor-labs/countdown-server-fluent-bit
+          image: docker.io/fluent/fluent-bit:5.2.2
           args:
-            - --config=/fluent-bit/etc/otlp.yaml
+            - --config=/config/otlp.yaml
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -156,6 +168,13 @@ spec:
               memory: 32Mi
             limits:
               memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit-otlp
 ---
 apiVersion: v1
 kind: Service

@@ -21,6 +21,8 @@ images:
   # countdown-server's
   - name: ghcr.io/nvor-labs/countdown-server
     newTag: v3.161.0
+  # Nothing runs the next two any more: VictoriaMetrics and the metrics' relay are upstream's images (victoria.yaml).
+  # They stay while countdown-server's releases still move them, as bump.yml fails for an image that isn't listed.
   - name: ghcr.io/nvor-labs/countdown-server-fluent-bit
     newTag: v3.161.0
   - name: ghcr.io/nvor-labs/countdown-server-victoria-metrics
@@ -35,9 +37,16 @@ images:
 
 # A change to one of these restarts what uses it.
 configMapGenerator:
+  - name: fluent-bit-otlp
+    files:
+      - config/otlp.yaml
   - name: ingest
     files:
       - config/ingest.yaml
+  # VictoriaMetrics' dashboards.
+  - name: victoria-metrics
+    files:
+      - config/screens.json
   - name: wizard
     files:
       - config/Caddyfile
