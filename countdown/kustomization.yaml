@@ -20,7 +20,7 @@ resources:
 images:
   # countdown-server's
   - name: ghcr.io/nvor-labs/countdown-server
-    newTag: v3.162.0
+    newTag: v3.163.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes
     newTag: v2.103.0
