@@ -12,12 +12,6 @@ images:
   # countdown-server's
   - name: ghcr.io/nvor-labs/countdown-server
     newTag: v3.161.0
-  # Nothing runs the next two any more: VictoriaMetrics and the metrics' relay are upstream's images. They stay while
-  # countdown-server's promotions still move them, as bump.yml fails for an image that isn't listed.
-  - name: ghcr.io/nvor-labs/countdown-server-fluent-bit
-    newTag: v3.161.0
-  - name: ghcr.io/nvor-labs/countdown-server-victoria-metrics
-    newTag: v3.161.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes
     newTag: v2.101.0
