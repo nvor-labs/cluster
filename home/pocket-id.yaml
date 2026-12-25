@@ -22,7 +22,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: pocket-id
-          image: ghcr.io/pocket-id/pocket-id:v3.3.0
+          image: ghcr.io/pocket-id/pocket-id:v3.4.0
           env:
             - name: APP_URL
               value: https://id.vorkinn.org
@@ -91,7 +91,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: pocket-id-backup
-          image: docker.io/offen/docker-volume-backup:v2.51.0
+          image: docker.io/offen/docker-volume-backup:v2.52.0
           env:
             - name: BACKUP_CRON_EXPRESSION
               value: 30 3 * * *
