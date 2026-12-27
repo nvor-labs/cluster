@@ -1,0 +1,23 @@
+# Only the keys that are added to Argo CD's own ConfigMaps, which its install made. They're never deleted from here, as
+# that would delete all of Argo CD's settings.
+#
+# `homepage` is the account Homepage's tile reads the apps' state with. It has no password, only a token, and can do
+# nothing else.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+data:
+  accounts.homepage: apiKey
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+data:
+  policy.homepage.csv: |
+    p, homepage, applications, get, */*, allow

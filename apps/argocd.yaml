@@ -1,0 +1,23 @@
+# Argo CD's address, and the settings of its own that differ from its install, which was applied by hand. No finalizer:
+# deleting this file must not take Argo CD's settings with it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:nvor-labs/cluster.git
+    targetRevision: main
+    path: argocd
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # Adds the keys in argocd/config.yaml to Argo CD's own ConfigMaps, and leaves the rest of them alone.
+      - ServerSideApply=true
