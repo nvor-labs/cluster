@@ -3,7 +3,7 @@
 #
 # People sign in with Pocket ID, where Argo CD is the public client `argocd` (callback
 # `https://argocd.vorkinn.org/auth/callback`), so there's no secret. Its group `admins` may do everything, and anyone
-# else nothing.
+# else nothing. Argo CD's own `admin` is off: without Pocket ID, use `kubectl` on the host.
 #
 # `homepage` is the account Homepage's tile reads the apps' state with. It has no password, only a token, and can do
 # nothing else.
@@ -22,6 +22,7 @@ data:
     enablePKCEAuthentication: true
     # Renews the login before it runs out, which is after an hour.
     refreshTokenThreshold: 5m
+  admin.enabled: "false"
   accounts.homepage: apiKey
 ---
 apiVersion: v1
