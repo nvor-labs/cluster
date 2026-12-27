@@ -1,4 +1,4 @@
-# Argo CD's web page, behind Tinyauth (home/ingress.yaml) and then its own login.
+# Argo CD's web page, behind Tinyauth (home/ingress.yaml) and then its own login, which is Pocket ID too (config.yaml).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
