@@ -1,0 +1,46 @@
+# Argo CD's web page, behind Tinyauth (home/ingress.yaml) and then its own login.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: home-login@kubernetescrd
+    tinyauth.apps.argocd.oauth.groups: admins
+    tinyauth.apps.argocd.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: argocd.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-web
+                port:
+                  name: https
+---
+# Argo CD's own Service, argocd-server, comes with its install, so it can't have the annotation.
+apiVersion: v1
+kind: Service
+metadata:
+  name: argocd-web
+  annotations:
+    traefik.ingress.kubernetes.io/service.serverstransport: argocd-self-signed@kubernetescrd
+spec:
+  selector:
+    app.kubernetes.io/name: argocd-server
+  ports:
+    # Traefik speaks HTTPS to a port of this name.
+    - name: https
+      port: 443
+      targetPort: 8080
+---
+# Argo CD makes its own certificate, which Traefik has no way to check.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: self-signed
+spec:
+  insecureSkipVerify: true
