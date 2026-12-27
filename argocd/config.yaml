@@ -1,6 +1,10 @@
 # Only the keys that are added to Argo CD's own ConfigMaps, which its install made. They're never deleted from here, as
 # that would delete all of Argo CD's settings.
 #
+# People sign in with Pocket ID, where Argo CD is the public client `argocd` (callback
+# `https://argocd.vorkinn.org/auth/callback`), so there's no secret. Its group `admins` may do everything, and anyone
+# else nothing.
+#
 # `homepage` is the account Homepage's tile reads the apps' state with. It has no password, only a token, and can do
 # nothing else.
 apiVersion: v1
@@ -10,6 +14,14 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 data:
+  url: https://argocd.vorkinn.org
+  oidc.config: |
+    name: Pocket ID
+    issuer: https://id.vorkinn.org
+    clientID: argocd
+    enablePKCEAuthentication: true
+    # Renews the login before it runs out, which is after an hour.
+    refreshTokenThreshold: 5m
   accounts.homepage: apiKey
 ---
 apiVersion: v1
@@ -19,5 +31,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 data:
+  policy.admins.csv: |
+    g, admins, role:admin
   policy.homepage.csv: |
     p, homepage, applications, get, */*, allow
