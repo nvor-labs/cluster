@@ -19,8 +19,8 @@ resources:
 
 # The dashboard's release, which its release workflow moves (.github/workflows/bump.yml).
 images:
-  - name: ghcr.io/nvorkinn/github-dashboard
-    newTag: v1.50.0
+  - name: ghcr.io/nvor-labs/github-dashboard
+    newTag: v1.52.0
 
 # A change to one of these restarts what uses it.
 configMapGenerator:

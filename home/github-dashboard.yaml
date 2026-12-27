@@ -1,4 +1,4 @@
-# The GitHub dashboard (https://github.com/nvorkinn/github-dashboard), at https://github.vorkinn.org, behind Tinyauth
+# The GitHub dashboard (https://github.com/nvor-labs/github-dashboard), at https://github.vorkinn.org, behind Tinyauth
 # but for the path GitHub's webhooks come in on. It keeps nothing on disk. kustomization.yaml has its version.
 apiVersion: apps/v1
 kind: Deployment
@@ -21,7 +21,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: github-dashboard
-          image: ghcr.io/nvorkinn/github-dashboard
+          image: ghcr.io/nvor-labs/github-dashboard
           env:
             - name: PUBLIC_URL
               value: https://github.vorkinn.org

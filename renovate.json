@@ -20,7 +20,6 @@
       "description": "Our own images: their releases move them (.github/workflows/bump.yml), but for the watcher's",
       "matchPackageNames": [
         "ghcr.io/nvor-labs/**",
-        "ghcr.io/nvorkinn/**",
         "!ghcr.io/nvor-labs/embassy-watcher"
       ],
       "enabled": false

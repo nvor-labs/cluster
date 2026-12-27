@@ -55,7 +55,7 @@ Whoever may use its client in Pocket ID can make an account, so that client is l
 
 ## GitHub dashboard
 
-Its [repository](https://github.com/nvorkinn/github-dashboard) says what it needs. The GitHub App's private key is in
+Its [repository](https://github.com/nvor-labs/github-dashboard) says what it needs. The GitHub App's private key is in
 OpenBao as the `.pem` file in base64.
 
 ## n8n
