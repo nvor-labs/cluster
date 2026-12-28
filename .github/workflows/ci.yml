@@ -113,9 +113,9 @@ jobs:
             END { for (wave in n) if (n[wave] > 3) print "wave " wave ":" names[wave] }' <<< "$waves")"
           exit "$failed"
 
-  # Has a real k3s API server validate what Argo CD would apply to a cluster: its apps, and what the folder or Helm chart
-  # each Application among them names builds. Nothing is started: the server has no node (--disable-agent), and the
-  # apps' manifests only go through a dry run. Once for each cluster.
+  # Has a real k3s API server validate what Argo CD would apply to a cluster: its apps, and what the folder or Helm
+  # chart each Application among them names builds. Nothing is started: the server has no node (--disable-agent), and
+  # the apps' manifests only go through a dry run. Once for each cluster.
   k3s:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -184,8 +184,8 @@ jobs:
               fi
             done
 
-      # kubectl rejects unknown and duplicated fields, and the server whatever it wouldn't accept for real. The kinds the
-      # charts install, and the namespaces, are made for real, as the rest is checked against them.
+      # kubectl rejects unknown and duplicated fields, and the server whatever it wouldn't accept for real. The kinds
+      # the charts install, and the namespaces, are made for real, as the rest is checked against them.
       - name: Dry run what they build
         working-directory: ${{ runner.temp }}/built
         run: |
@@ -193,16 +193,18 @@ jobs:
           yq 'select(.kind == "CustomResourceDefinition")' */*.yaml |
             kubectl apply --server-side --filename -
           kubectl wait --for=condition=Established crd --all --timeout=60s < /dev/null
+          printf '{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "%s"}}\n' * |
+            kubectl apply --server-side --filename -
           failed=0
           for built in */*.yaml; do
             echo "::group::$built"
-            namespace=${built%%/*}
-            kubectl get namespace "$namespace" < /dev/null || kubectl create namespace "$namespace" < /dev/null
-            kubectl apply --server-side --dry-run=server --namespace "$namespace" --filename - < "$built" || {
-              echo "::error::The server rejects something $built builds"
-              failed=1
-            }
+            result=0
+            kubectl apply --server-side --dry-run=server --namespace "${built%%/*}" --filename - < "$built" || result=1
             echo "::endgroup::"
+            if [ "$result" = 1 ]; then
+              echo "::error::The server rejects something in $built: see its group above"
+              failed=1
+            fi
           done
           exit "$failed"
 
@@ -210,18 +212,11 @@ jobs:
       - name: Check that the images exist
         working-directory: ${{ runner.temp }}/built
         run: |
-          failed=0
-          images=$(yq --no-doc 'select(.kind != "CustomResourceDefinition") | .. | select(tag == "!!map" and has("image"))
-            | .image | select(tag == "!!str")' */*.yaml | sort --unique)
-          for image in $images; do
-            if docker buildx imagetools inspect "$image" > /dev/null; then
-              echo "$image"
-            else
-              echo "::error::$image can't be pulled"
-              failed=1
-            fi
-          done
-          exit "$failed"
+          yq --no-doc 'select(.kind != "CustomResourceDefinition") | ..
+            | select(tag == "!!map" and has("image")) | .image | select(tag == "!!str")' */*.yaml | sort --unique |
+            xargs --max-procs=8 --replace sh -c '
+              docker buildx imagetools inspect "$1" > /dev/null && echo "$1" ||
+                { echo "::error::$1 cannot be pulled"; exit 1; }' _ {}
 
       - name: Show the server's log
         if: failure()
