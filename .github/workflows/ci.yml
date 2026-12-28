@@ -254,6 +254,12 @@ jobs:
           docker exec "$CLUSTER" kubectl set env deployment/matrix --namespace home \
             CONTINUWUITY_OAUTH__OIDC__DISCOVERY_URL=https://accounts.google.com
 
+      # CoreDNS doesn't start with a configuration it can't read, and then no pod can look up a name. It was running
+      # before dns/ was applied, so this has it start again with that, and the next step waits for it.
+      - name: Restart CoreDNS with the settings in dns/
+        if: matrix.apps == 'apps'
+        run: docker exec "$CLUSTER" kubectl rollout restart deployment/coredns --namespace kube-system
+
       - name: Wait for every workload to roll out
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
