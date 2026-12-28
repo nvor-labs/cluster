@@ -1,5 +1,5 @@
-# Who Devi (https://github.com/nvor-labs/devi) is to this cluster. All it may do is reach Argo CD, which tells it which apps
-# run and how each is doing, and restarts them (argocd/devi.yaml). prod/devi is the same for production's cluster.
+# Who Devi (https://github.com/nvor-labs/devi) is to this cluster. All it may do is reach Argo CD, which tells it which
+# apps run and how each is doing, and restarts them (argocd/devi.yaml). prod/devi is the same for production's cluster.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
