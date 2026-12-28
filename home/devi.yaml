@@ -85,28 +85,24 @@ spec:
               value: countdown-prod.tail7c722e.ts.net
             - name: COUNTDOWN_PROD_MQTT_PORT
               value: "1883"
-            # Each cluster's Argo CD, by way of the cluster's API. The host is the node's name, which the API's
-            # certificate has too. Devi reads the files each time, so a Secret that comes later needs no restart.
-            - name: COUNTDOWN_DEV_K3S_URL
+            # The Argo CD which deploys to both clusters, by way of this cluster's API. The host is the node's name, which
+            # the API's certificate has too. Devi reads the files each time, so a Secret that comes later needs no
+            # restart.
+            - name: ARGOCD_K3S_URL
               value: https://kubernetes.default.svc
-            - name: COUNTDOWN_DEV_K3S_HOST
+            - name: ARGOCD_K3S_HOST
               value: nikolai-server
-            - name: COUNTDOWN_DEV_K3S_TOKEN_FILE
+            - name: ARGOCD_K3S_TOKEN_FILE
               value: /var/run/secrets/kubernetes.io/serviceaccount/token
-            - name: COUNTDOWN_DEV_K3S_CA_FILE
+            - name: ARGOCD_K3S_CA_FILE
               value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-            - name: COUNTDOWN_DEV_ARGOCD_TOKEN_FILE
-              value: /etc/devi/dev/argocd-token
-            - name: COUNTDOWN_PROD_K3S_URL
-              value: https://countdown-prod.tail7c722e.ts.net:6443
-            - name: COUNTDOWN_PROD_K3S_HOST
+            - name: ARGOCD_TOKEN_FILE
+              value: /etc/devi/argocd/token
+            # What Argo CD calls each environment's cluster. It knows production's from argocd/clusters.yaml.
+            - name: COUNTDOWN_DEV_CLUSTER
+              value: in-cluster
+            - name: COUNTDOWN_PROD_CLUSTER
               value: countdown-prod
-            - name: COUNTDOWN_PROD_K3S_TOKEN_FILE
-              value: /etc/devi/prod/k3s-token
-            - name: COUNTDOWN_PROD_K3S_CA_FILE
-              value: /etc/devi/prod/k3s-ca
-            - name: COUNTDOWN_PROD_ARGOCD_TOKEN_FILE
-              value: /etc/devi/prod/argocd-token
           envFrom:
             - secretRef:
                 name: devi
@@ -135,11 +131,8 @@ spec:
             - name: new-data
               mountPath: /data
               subPath: data
-            - name: cluster-dev
-              mountPath: /etc/devi/dev
-              readOnly: true
-            - name: cluster-prod
-              mountPath: /etc/devi/prod
+            - name: argocd
+              mountPath: /etc/devi/argocd
               readOnly: true
             - name: tmp
               mountPath: /tmp
@@ -153,14 +146,10 @@ spec:
           hostPath:
             path: /var/lib/docker/volumes/devi_data/_data
             type: Directory
-        # Without one of these, Devi runs all the same, and leaves out what it's for.
-        - name: cluster-dev
+        # Without it Devi runs all the same, with an empty containers tab.
+        - name: argocd
           secret:
-            secretName: devi-cluster-dev
-            optional: true
-        - name: cluster-prod
-          secret:
-            secretName: devi-cluster-prod
+            secretName: devi-argocd
             optional: true
         - name: tmp
           emptyDir: {}
