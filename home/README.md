@@ -1,8 +1,8 @@
 # home
 
 The home server's own services, on `nikolai-server`. Their data is in the host's `/srv/appdata`, whose folders
-[server-config](https://github.com/nvor-labs/server-config) makes, but for `n8n/data`: a new host needs that one made by
-hand, for the user 1000. A few run as a user of their own, and won't start on a folder it can't write.
+[server-config](https://github.com/nvor-labs/server-config) makes, but for `n8n/data`, `devi/data` and `devi-mqtt/data`:
+a new host needs those made by hand, for the users 1000, 65534 and 1883. A few run as a user of their own, and won't start on a folder it can't write.
 
 | Service | Address | Login |
 |---|---|---|
@@ -12,6 +12,7 @@ hand, for the user 1000. A few run as a user of their own, and won't start on a 
 | Element (Matrix in the browser) | `https://chat.vorkinn.org` | The same |
 | Beszel | `https://beszel.vorkinn.org` | Tinyauth, then as the Beszel user with the same email |
 | GitHub dashboard | `https://github.vorkinn.org` | Tinyauth, then GitHub. `/api/github/webhook` has none, and checks GitHub's signature |
+| Devi | `https://devi.vorkinn.org` | Its own, with Pocket ID, so its phone app works |
 | n8n | `https://n8n.vorkinn.org` | Tinyauth, then its owner's. `/webhook/` has none |
 | Static sites | `https://<name>.vorkinn.org`, `https://vorkinn.org/lyrics/` | None: they're public |
 | Time Machine | `smb://192.168.0.61/TimeMachine` | `timemachine`, and its password in OpenBao |
@@ -57,6 +58,22 @@ Whoever may use its client in Pocket ID can make an account, so that client is l
 
 Its [repository](https://github.com/nvor-labs/github-dashboard) says what it needs. The GitHub App's private key is in
 OpenBao as the `.pem` file in base64.
+
+## Devi
+
+The server of the phone app [Devi](https://github.com/nvor-labs/devi), whose README says how it works. Only one may run
+at a time. Its data is the phones it notifies and the latest notifications. What it may see and restart on both clusters
+is in the main README, under "Devi's access".
+
+Any app in this namespace can send a notification to the phones, and those on the host's network can too:
+
+```bash
+wget -qO- --header "Title: Backup failed" --post-data "Disk full" http://devi-notify:8081/notify/backup
+```
+
+If it asks a question, the answer comes on `devi-mqtt:1883`, at `devi/notifications/<id>/response`. Neither asks for a
+token, so `network-policy.yaml` keeps everything else away from them, Traefik included. Never give either an Ingress or a
+port on the host. That file also says how to let another namespace's apps in.
 
 ## n8n
 

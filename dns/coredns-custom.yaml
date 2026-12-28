@@ -1,0 +1,17 @@
+# k3s's CoreDNS adds what is in here to its own configuration, which k3s writes and nothing else should change. It looks
+# for this name, and reads the keys that end in .server as servers of their own.
+# https://docs.k3s.io/advanced#coredns-custom-configuration-imports
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+data:
+  # The tailnet's names, which only Tailscale's DNS on each machine knows. CoreDNS asks the host's upstream servers for
+  # everything else, not the host itself, so pods couldn't find these: Argo CD production's cluster, and Devi the
+  # touchscreens and production's Mosquitto.
+  tailnet.server: |
+    tail7c722e.ts.net:53 {
+        errors
+        cache 30
+        forward . 100.100.100.100
+    }

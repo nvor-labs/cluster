@@ -11,6 +11,7 @@ The home server's Argo CD deploys to both. It applies `main` as soon as it chang
   Their data is in the host's `/opt/countdown-server`, whose folders have to exist: nothing starts on an empty one it
   made itself.
 - `devices/`: offers the host's devices, for VPNs and transcoding, to the pods that ask for one.
+- `dns/`: lets the pods look up the tailnet's names.
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
   Matrix, Beszel, Time Machine, the GitHub dashboard, n8n, the passport watcher, the static sites and the DNS record.
 - `logs/`: Fluent Bit, which sends every pod's log, and the log of every container Docker still runs on the host, to
@@ -73,34 +74,21 @@ is the deploy. To roll back, revert it.
 ## Devi's access
 
 [Devi](https://github.com/nvor-labs/devi) lists what Argo CD runs on both clusters and how it's doing, and restarts it. It
-asks Argo CD by way of Kubernetes' API, where it may do nothing else. It can't read a Secret, change an app or sync one:
+asks the home server's Argo CD by way of Kubernetes' API, where it may do nothing else. It can't read a Secret, change an
+app or sync one:
 
-- `home/devi-access.yaml` and `prod/devi/`: the service account `devi`.
-- `argocd/` and `prod/argocd/`: Argo CD's account `devi`, which may only read the apps and restart them, and the way to it.
+- `home/devi-access.yaml`: the service account `devi`.
+- `argocd/`: Argo CD's account `devi`, which may only read the apps and restart them, and the way to it.
 
-Its tokens don't expire. To make them, once Argo CD has applied the above, on a computer that has `bao` and is signed in
-to it. Each goes straight into OpenBao, and nothing prints it. This is for the home server's cluster:
+Its token doesn't expire. To make it, once Argo CD has applied the above, on a computer that has `bao` and is signed in to
+it. It goes straight into OpenBao, and nothing prints it:
 
 ```bash
 ssh nikolai-server "sudo k3s kubectl -n argocd exec argocd-application-controller-0 -- argocd account generate-token --core --account devi" |
   tr -d '\n' | bao kv put secret/devi/cluster/dev argocd_token=-
 ```
 
-And for production's, where Devi is outside the cluster and needs Kubernetes' own token and certificate as well:
-
-```bash
-ssh countdown-prod "sudo k3s kubectl -n argocd exec argocd-application-controller-0 -- argocd account generate-token --core --account devi" |
-  tr -d '\n' | bao kv put secret/devi/cluster/prod argocd_token=-
-ssh countdown-prod "sudo k3s kubectl -n devi get secret devi -o jsonpath='{.data.token}'" |
-  base64 -d | bao kv patch secret/devi/cluster/prod k3s_token=-
-ssh countdown-prod "sudo k3s kubectl -n devi get secret devi -o jsonpath='{.data.ca\.crt}'" |
-  base64 -d | bao kv patch secret/devi/cluster/prod k3s_ca=-
-```
-
-Devi calls production's API at `countdown-prod`'s name on the tailnet, port 6443, so Tailscale's access rules have to let
-the home server reach that.
-
-To take a token of Argo CD's back, run `argocd account get --core --account devi` in the same place for its ID, and then
+To take it back, run `argocd account get --core --account devi` in the same place for its ID, and then
 `argocd account delete-token --core --account devi <ID>`.
 
 ## Countdown's logins
