@@ -188,7 +188,7 @@ jobs:
           docker exec "$CLUSTER" chown 65532:65532 /opt/countdown-server/pocket-id/data
           docker exec "$CLUSTER" mkdir -p /run/dbus /srv/backups/{pocket-id,timemachine} \
             /srv/appdata/{homeassistant,continuwuity,pocket-id/data} /srv/{sites,releases} \
-            /srv/appdata/{beszel/{data,agent,socket},timemachine/samba-{lib,cache}}
+            /srv/appdata/timemachine/samba-{lib,cache}
           docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
             /srv/appdata/n8n/data
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data

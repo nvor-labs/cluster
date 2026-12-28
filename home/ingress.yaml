@@ -53,29 +53,6 @@ spec:
                 port:
                   number: 3000
 ---
-# Beszel signs in whoever Tinyauth's Remote-Email names.
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: beszel
-  annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: home-login@kubernetescrd
-    tinyauth.apps.beszel.oauth.groups: admins
-    tinyauth.apps.beszel.oauth.whitelist: /.*/
-spec:
-  ingressClassName: traefik
-  rules:
-    - host: beszel.vorkinn.org
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: beszel
-                port:
-                  number: 8090
----
 # No `login`: Matrix's apps can't get past a browser's login page. They find the server through vorkinn.org itself.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
