@@ -1,11 +1,20 @@
 # Only Traefik may call the pods here, no other pod. What comes from the host itself always gets through. The pods on
 # the host's network aren't covered.
+#
+# Policies add up, and this one opens every port of what it selects. So it leaves out Devi and its broker, which have
+# ports that Traefik may never reach.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: only-from-traefik
 spec:
-  podSelector: {}
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: NotIn
+        values:
+          - devi
+          - devi-mqtt
   policyTypes:
     - Ingress
   ingress:
@@ -13,3 +22,48 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: traefik
+---
+# Devi takes notifications on port 8081 without a token, so only the pods here may send any, and Traefik gets no further
+# than 8080. To let another namespace's apps send them too, add it beside `podSelector`:
+#
+#   - namespaceSelector:
+#       matchLabels:
+#         kubernetes.io/metadata.name: countdown
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: devi
+spec:
+  podSelector:
+    matchLabels:
+      app: devi
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+      ports:
+        - port: 8080
+    - from:
+        - podSelector: {}
+      ports:
+        - port: 8081
+---
+# The answers to them, which anyone who can reach the broker can read.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: devi-mqtt
+spec:
+  podSelector:
+    matchLabels:
+      app: devi-mqtt
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: 1883
