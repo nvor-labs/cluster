@@ -85,8 +85,8 @@ spec:
               value: countdown-prod.tail7c722e.ts.net
             - name: COUNTDOWN_PROD_MQTT_PORT
               value: "1883"
-            # Each cluster's Argo CD, by way of the cluster's API. The host is the node's name, which the API's certificate has
-            # too. Devi reads the files each time, so a Secret that comes later needs no restart.
+            # Each cluster's Argo CD, by way of the cluster's API. The host is the node's name, which the API's
+            # certificate has too. Devi reads the files each time, so a Secret that comes later needs no restart.
             - name: COUNTDOWN_DEV_K3S_URL
               value: https://kubernetes.default.svc
             - name: COUNTDOWN_DEV_K3S_HOST
