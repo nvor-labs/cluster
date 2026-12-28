@@ -11,6 +11,7 @@ Argo CD applies `main` as soon as it changes, so merging is deploying.
   Their data is in the host's `/opt/countdown-server`, whose folders have to exist: nothing starts on an empty one it
   made itself.
 - `devices/`: offers the host's devices, for VPNs and transcoding, to the pods that ask for one.
+- `dns/`: lets the pods look up the tailnet's names.
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
   Matrix, Beszel, Time Machine, the GitHub dashboard, n8n, the passport watcher, the static sites and the DNS record.
 - `logs/`: Fluent Bit, which sends every pod's log, and the log of every container Docker still runs on the host, to
