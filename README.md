@@ -73,9 +73,8 @@ runs. Copy them off the host too. To take one now:
 sudo k3s kubectl -n countdown exec deploy/pocket-id-backup -- backup
 ```
 
-To restore one: set the `pocket-id` Deployment's `replicas` to 0 here, empty the folder it mounts
-(`countdown/login.yaml`), extract the archive's `pocket-id` folder into it, make it `65532:65532`'s, and set `replicas`
-back to 1. The encryption key isn't in the archive: that's in OpenBao.
+To restore one: set the `pocket-id` Deployment's `replicas` to 0 here, empty `/opt/countdown-server/pocket-id/data`,
+extract the archive's `pocket-id` folder into it, make it `65532:65532`'s, and set `replicas` back to 1. The encryption key isn't in the archive: that's in OpenBao.
 
 ## Secrets
 
