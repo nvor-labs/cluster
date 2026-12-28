@@ -1,42 +1,6 @@
-# What Devi (https://github.com/nvor-labs/devi) may see of this cluster: which apps run and how each is doing, and no
-# Secrets. It restarts them through Argo CD (argocd/devi.yaml). prod/devi is the same for production's cluster.
+# Who Devi (https://github.com/nvor-labs/devi) is to this cluster. All it may do is reach Argo CD, which tells it which
+# apps run and how each is doing, and restarts them (argocd/devi.yaml). prod/devi is the same for production's cluster.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: devi
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: devi
-rules:
-  - apiGroups:
-      - ""
-    resources:
-      - pods
-    verbs:
-      - get
-      - list
-  - apiGroups:
-      - apps
-    resources:
-      - daemonsets
-      - deployments
-      - replicasets
-      - statefulsets
-    verbs:
-      - get
-      - list
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: devi
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: devi
-subjects:
-  - kind: ServiceAccount
-    name: devi
-    namespace: home
