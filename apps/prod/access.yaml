@@ -13,3 +13,7 @@ spec:
   destination:
     name: countdown-prod
     namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

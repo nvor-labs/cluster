@@ -14,6 +14,9 @@ spec:
     name: countdown-prod
     namespace: countdown
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
       # Only what changed is applied. The providers and renderers roll out in groups here (prod/countdown), and Argo CD
