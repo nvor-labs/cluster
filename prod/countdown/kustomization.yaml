@@ -309,11 +309,3 @@ patches:
                   - containerPort: 1884
                     hostIP: 100.106.141.61
                     hostPort: 1883
-
-  # No Telegraf: Docker runs nothing on this host for it to report on.
-  - patch: |
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: telegraf
-      $patch: delete
