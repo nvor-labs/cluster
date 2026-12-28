@@ -193,6 +193,10 @@ jobs:
           docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
             /var/lib/docker/volumes/home_n8n_data/_data
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
+          # Something for `move-data` to move, as it stops at an empty volume.
+          for volume in countdown_{wizard,bikes_map} {victoria_logs,victoria_metrics,pocket_id,home_n8n}_data; do
+            docker exec "$CLUSTER" touch "/var/lib/docker/volumes/$volume/_data/.moved-by-ci"
+          done
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
@@ -267,6 +271,16 @@ jobs:
               done
               exit "$failed"
             }
+
+      # Every folder that `move-data` fills has what was in Docker's volume, with its owner.
+      - name: Check the data moved out of Docker's volumes
+        run: |
+          folders=(/opt/countdown-server/{pocket-id,victoria-logs,victoria-metrics,wizard,bikes-map}/data)
+          if [ "$APPS" = apps ]; then folders+=(/srv/appdata/n8n/data); fi
+          for folder in "${folders[@]}"; do docker exec "$CLUSTER" ls -ld "$folder/.moved-by-ci" "$folder"; done
+          test "$(docker exec "$CLUSTER" stat -c %u /opt/countdown-server/pocket-id/data)" = 65532
+          test "$(docker exec "$CLUSTER" stat -c %u /opt/countdown-server/wizard/data)" = 10002
+          test "$(docker exec "$CLUSTER" stat -c %a /opt/countdown-server/pocket-id)" = 700
 
       - name: Show the cluster's state
         if: failure()

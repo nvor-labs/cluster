@@ -21,6 +21,32 @@ spec:
         kubernetes.io/hostname: nikolai-server
       automountServiceAccountToken: false
       initContainers:
+        # Moves its data out of Docker's volume, once, as `move-data` in countdown/kustomization.yaml does.
+        - name: move-data
+          image: docker.io/library/alpine:3.25
+          command:
+            - sh
+            - -euc
+            - |
+              # As closed to the host's other users as Docker's folder was.
+              chmod 700 /new
+              if [ -d /new/data ]; then exit 0; fi
+              [ -n "$(ls -A /old)" ] || { echo "there is nothing to move" >&2; exit 1; }
+              rm -rf /new/partial
+              cp -a /old /new/partial
+              diff -rq /old /new/partial
+              sync
+              mv /new/partial /new/data
+              echo "moved $(du -sh /new/data | cut -f1)"
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: old-data
+              mountPath: /old
+              readOnly: true
+            - name: new-data
+              mountPath: /new
         - name: import-workflows
           image: docker.io/n8nio/n8n:3.8.2
           command:
@@ -34,8 +60,9 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
           volumeMounts:
-            - name: data
+            - name: new-data
               mountPath: /home/node/.n8n
+              subPath: data
             - name: workflows
               mountPath: /workflows
       containers:
@@ -78,11 +105,16 @@ spec:
             requests:
               memory: 256Mi
           volumeMounts:
-            - name: data
+            - name: new-data
               mountPath: /home/node/.n8n
+              subPath: data
       volumes:
-        # Its database, with the owner's login, and its encryption key: the Docker volume it had in home-stack.
-        - name: data
+        # Its database, with the owner's login, and its encryption key.
+        - name: new-data
+          hostPath:
+            path: /srv/appdata/n8n
+            type: DirectoryOrCreate
+        - name: old-data
           hostPath:
             path: /var/lib/docker/volumes/home_n8n_data/_data
             type: Directory

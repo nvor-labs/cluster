@@ -1,5 +1,5 @@
-# Logs and metrics. Each keeps its data in a volume of Docker's on this host, and locks it, so a second one on the same
-# data stops at once rather than harm it.
+# Logs and metrics. Each keeps its data in a folder on this host, and locks it, so a second one on the same data stops
+# at once rather than harm it.
 #
 # VictoriaLogs, at https://logs.countdown.build. It keeps a week.
 apiVersion: apps/v1
@@ -44,10 +44,15 @@ spec:
             limits:
               memory: 512Mi
           volumeMounts:
-            - name: data
+            - name: new-data
               mountPath: /victoria-logs-data
+              subPath: data
       volumes:
-        - name: data
+        - name: new-data
+          hostPath:
+            path: /opt/countdown-server/victoria-logs
+            type: DirectoryOrCreate
+        - name: old-data
           hostPath:
             path: /var/lib/docker/volumes/victoria_logs_data/_data
             type: Directory
@@ -108,12 +113,17 @@ spec:
             limits:
               memory: 512Mi
           volumeMounts:
-            - name: data
+            - name: new-data
               mountPath: /victoria-metrics-data
+              subPath: data
             - name: dashboards
               mountPath: /vmui-dashboards
       volumes:
-        - name: data
+        - name: new-data
+          hostPath:
+            path: /opt/countdown-server/victoria-metrics
+            type: DirectoryOrCreate
+        - name: old-data
           hostPath:
             path: /var/lib/docker/volumes/victoria_metrics_data/_data
             type: Directory

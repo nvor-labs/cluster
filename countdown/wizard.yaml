@@ -54,7 +54,7 @@ spec:
             name: wizard
         - name: wizard
           hostPath:
-            path: /var/lib/docker/volumes/countdown_wizard/_data
+            path: /opt/countdown-server/wizard/data
             type: Directory
         - name: tmp
           emptyDir: {}
