@@ -31,12 +31,14 @@ spec:
               value: https://id.vorkinn.org
             - name: OIDC_CLIENT_ID
               value: e319f492-918e-4955-b597-f61f1eb845a8
-            # The phones to notify, and the latest notifications.
+            # The phones to notify, the latest notifications, and whether they are quiet while the dashboard is open.
             - name: INSTALLATIONS_FILE
               value: /data/installations.json
             - name: NOTIFICATIONS_FILE
               value: /data/notifications.json
-            # Below, where it publishes the answers to other apps' notifications.
+            - name: SETTINGS_FILE
+              value: /data/settings.json
+            # Below, where it publishes the answers to other apps' notifications, and hears from the GitHub dashboard.
             - name: NOTIFY_MQTT_HOST
               value: devi-mqtt
             # The brokers each environment's countdown-server publishes the touchscreens' states to, over the tailnet.
@@ -136,7 +138,10 @@ spec:
     - port: 8081
 ---
 # Where the answers to those notifications wait a week for the apps that asked, at devi/notifications/<id>/response.
-# There's no token here either: whatever can reach it reads every answer, and nothing else. Only Devi publishes.
+# There's no token here either: whatever can reach it reads every answer. Only Devi publishes those.
+#
+# The GitHub dashboard says here whether it's open in a browser, for Devi. It has no password for that, so anything that
+# can reach the broker could say it too, and at most keep notifications off the phone while Devi's switch for it is on.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -173,12 +178,14 @@ spec:
               rm -f passwords
               [ -n "$DEVI_PASSWORD" ] || { echo "the password is empty" >&2; exit 1; }
               printf '%s\n%s\n' "$DEVI_PASSWORD" "$DEVI_PASSWORD" | mosquitto_passwd -c passwords devi >/dev/null
-              # The first line is for whoever gives no name.
+              # The first lines are for whoever gives no name.
               cat > acl <<EOF
               topic read devi/notifications/+/response
+              topic write github-dashboard/watching
 
               user devi
               topic write devi/notifications/+/response
+              topic read github-dashboard/watching
               EOF
               cat > mosquitto.conf <<EOF
               listener 1883 0.0.0.0
