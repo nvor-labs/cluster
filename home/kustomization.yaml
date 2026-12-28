@@ -21,7 +21,7 @@ resources:
 # The releases of our own apps, which their release workflows move (.github/workflows/bump.yml).
 images:
   - name: ghcr.io/nvor-labs/devi-server
-    newTag: v0.0.1
+    newTag: v0.0.2
   - name: ghcr.io/nvor-labs/github-dashboard
     newTag: v1.52.0
 
