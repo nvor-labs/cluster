@@ -28,6 +28,8 @@ its own that follows `main` too. `prod/` has what that one deploys:
   `kubectl apply -f prod/root.yaml`.
 - `prod/apps/`: its Applications: External Secrets, Traefik, the log collector (`logs/`, unchanged), countdown, Argo CD's
   settings and Devi's access.
+- `prod/access/`: what lets the home server's Argo CD deploy here, which it's going to take over. That one knows this
+  cluster from `argocd/clusters.yaml`.
 - `prod/argocd/`: Devi's account in Argo CD. The rest of that Argo CD's settings aren't here.
 - `prod/devi/`: what Devi may see of the cluster.
 - `prod/countdown/`: countdown as production runs it, which is `countdown/` with the differences its
