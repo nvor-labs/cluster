@@ -63,6 +63,20 @@ annotations:
 An app's release calls `.github/workflows/bump.yml`, which opens a pull request here moving its versions. Merging it
 is the deploy. To roll back, revert it.
 
+## Countdown's logins
+
+On each cluster `pocket-id-backup` archives the data of countdown's Pocket ID, every user and passkey, at 03:30 each
+night to the host's `/opt/countdown-server/backups/pocket-id`, and keeps 14 days. It copies the files while Pocket ID
+runs. Copy them off the host too. To take one now:
+
+```bash
+sudo k3s kubectl -n countdown exec deploy/pocket-id-backup -- backup
+```
+
+To restore one: set the `pocket-id` Deployment's `replicas` to 0 here, empty the folder it mounts
+(`countdown/login.yaml`), extract the archive's `pocket-id` folder into it, make it `65532:65532`'s, and set `replicas`
+back to 1. The encryption key isn't in the archive: that's in OpenBao.
+
 ## Secrets
 
 This repository is public, so no secret goes in it. They're in OpenBao
