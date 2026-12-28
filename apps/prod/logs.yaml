@@ -14,5 +14,8 @@ spec:
     name: countdown-prod
     namespace: logs
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
