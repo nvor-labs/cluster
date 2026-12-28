@@ -178,13 +178,6 @@ spec:
     - host: api.countdown.build
       http:
         paths:
-          - path: /api/config
-            pathType: Exact
-            backend:
-              service:
-                name: countdown-server
-                port:
-                  number: 5000
           - path: /api/devices/
             pathType: ImplementationSpecific
             backend:
@@ -251,13 +244,6 @@ spec:
     - host: auth.countdown.build
       http:
         paths:
-          - path: /api/config
-            pathType: Exact
-            backend:
-              service:
-                name: countdown-server
-                port:
-                  number: 5000
           - path: /api/devices/
             pathType: ImplementationSpecific
             backend:
@@ -341,25 +327,11 @@ spec:
                 name: countdown-server
                 port:
                   number: 5000
-          - path: /api/frame/
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: countdown-server
-                port:
-                  number: 5000
     - host: auth.countdown.build
       http:
         paths:
           - path: /api/frame
             pathType: Exact
-            backend:
-              service:
-                name: countdown-server
-                port:
-                  number: 5000
-          - path: /api/frame/
-            pathType: ImplementationSpecific
             backend:
               service:
                 name: countdown-server
