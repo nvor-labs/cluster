@@ -208,8 +208,10 @@ jobs:
           done
           exit "$failed"
 
-      # Only looks each up in its registry, as the runner, which has no login: neither do the clusters.
+      # Also after a failed dry run, so one run reports both. It only looks each up in its registry, as the runner,
+      # which has no login: neither do the clusters.
       - name: Check that the images exist
+        if: success() || failure()
         working-directory: ${{ runner.temp }}/built
         run: |
           yq --no-doc 'select(.kind != "CustomResourceDefinition") | ..
