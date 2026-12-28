@@ -160,13 +160,15 @@ jobs:
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
-      # mounted there for it to read.
+      # mounted there for it to read. The kubelet looks at each pod every 5 seconds, not every minute: a pod which
+      # started before a Secret it mounts was filled, as External Secrets' webhook may, sees it no sooner than that.
       - name: Start k3s
         if: steps.scope.outputs.changed == 'true'
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
             --hostname "$NODE" \
-            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb
+            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb \
+            --kubelet-arg=sync-frequency=5s
 
       # The add-ons are CoreDNS, the local-path provisioner and metrics-server. As on the real one, its own Traefik is
       # off. Waiting for them means manifests can rely on them, such as a local-path volume. Until the
