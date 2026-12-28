@@ -40,8 +40,9 @@ spec:
           # The passwords go to mosquitto_passwd on its stdin, so they never show in the process list. With one missing
           # it doesn't start.
           #
-          # - Port 1883 is for countdown-server, 1884 for what comes from outside the cluster: Telegraf, and Devi over
-          #   the tailnet. Each takes 32 connections at most, so neither can use up the other's.
+          # - Port 1883 is for the cluster, 1884 for Devi over the tailnet: it's 1883 of the host's Tailscale address,
+          #   which nothing off the tailnet can reach. Each takes 32 connections at most, so neither can use up the
+          #   other's.
           # - Each user may do its one thing: countdown-server writes the touchscreens' states, telegraf the
           #   containers', and devi reads both.
           # - Every change is saved as it comes, so a power cut can't bring back a touchscreen that was removed.
@@ -105,8 +106,8 @@ spec:
           ports:
             - containerPort: 1883
             - containerPort: 1884
-              hostIP: 172.17.0.1
-              hostPort: 15005
+              hostIP: 100.110.123.94
+              hostPort: 1883
           # Ready means it answers, and that no one gets in without a password.
           readinessProbe:
             exec:

@@ -294,8 +294,7 @@ patches:
                   - name: COUNTDOWN_SITE_NAME
                     value: countdown.run
 
-  # Devi, on dev's host, reads Mosquitto over the tailnet: its outside port is 1883 of this host's Tailscale address,
-  # which nothing off the tailnet can reach.
+  # Devi, on dev's host, reads Mosquitto over the tailnet, at this host's Tailscale address.
   - patch: |
       apiVersion: apps/v1
       kind: Deployment
@@ -311,39 +310,10 @@ patches:
                     hostIP: 100.106.141.61
                     hostPort: 1883
 
-  # Nothing of countdown's is left in Docker on this host to send logs and metrics, so there are no ports on it for
-  # that and no way in from its networks. The server's port there stays: countdown-server's deploys look for it.
+  # No Telegraf: Docker runs nothing on this host for it to report on.
   - patch: |
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: victoria-logs
-      spec:
-        template:
-          spec:
-            containers:
-              - name: victoria-logs
-                ports:
-                  - containerPort: 9428
-                    hostIP: null
-                    hostPort: null
-  - patch: |
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: victoria-metrics
-      spec:
-        template:
-          spec:
-            containers:
-              - name: victoria-metrics
-                ports:
-                  - containerPort: 8428
-                    hostIP: null
-                    hostPort: null
-  - patch: |
-      apiVersion: networking.k8s.io/v1
-      kind: NetworkPolicy
-      metadata:
-        name: victoria-docker
+        name: telegraf
       $patch: delete

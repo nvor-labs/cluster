@@ -45,28 +45,5 @@ spec:
   ingress:
     - from:
         - podSelector: {}
----
-# And what's still in Docker on the host: its Fluent Bit and Telegraf. These are the ranges Docker picks its networks
-# from, without the home network's.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: victoria-docker
-spec:
-  podSelector:
-    matchExpressions:
-      - key: app
-        operator: In
-        values:
-          - victoria-logs
-          - victoria-metrics
-  ingress:
-    - from:
-        - ipBlock:
-            cidr: 172.16.0.0/12
-        - ipBlock:
-            cidr: 192.168.0.0/16
-            except:
-              - 192.168.0.0/24
 # The cluster's log collector (logs/) needs no rule: it is on the node's own network, and a NetworkPolicy doesn't hold
 # back the node a pod runs on.

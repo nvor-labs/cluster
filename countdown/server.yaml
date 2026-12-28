@@ -1,9 +1,5 @@
 # countdown-server: the settings site and the screens' API. Its database is a SQLite file which only one server may have
 # open, so there is one replica, and an update stops the old pod before it starts the new one.
-#
-# 172.17.0.1 is the host's address on Docker's own network, which nothing off the host can reach. What countdown-server
-# still runs in Docker there uses the hostPorts on it, in the other files. The one here is for its deploys: while it
-# answers, they refuse to start a second server.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -82,8 +78,6 @@ spec:
                 name: binable
           ports:
             - containerPort: 5000
-              hostIP: 172.17.0.1
-              hostPort: 15000
             - containerPort: 5001
           # Ready means serving with the database migrated.
           readinessProbe:
