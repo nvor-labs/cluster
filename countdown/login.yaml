@@ -2,8 +2,8 @@
 # page behind it.
 #
 # Pocket ID, at https://id.countdown.build. Its data (a SQLite database, keys and uploads) holds every user and passkey,
-# in a volume of Docker's on this host, which each of countdown-server's releases backs up. A second Pocket ID on the
-# same data stops at once. Its hostname is permanent, as passkeys are bound to it.
+# in a volume of Docker's on this host, which `pocket-id-backup` below backs up. A second Pocket ID on the same data
+# stops at once. Its hostname is permanent, as passkeys are bound to it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -70,6 +70,60 @@ spec:
           emptyDir: {}
         - name: tmp
           emptyDir: {}
+---
+# An archive of Pocket ID's data each night, kept for 14 days. It's on the same disk, so copy them off the host. The
+# folder is only for these: whatever is older in it is deleted.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pocket-id-backup
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pocket-id-backup
+  template:
+    metadata:
+      labels:
+        app: pocket-id-backup
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      containers:
+        - name: pocket-id-backup
+          image: docker.io/offen/docker-volume-backup:v2.52.0
+          env:
+            - name: BACKUP_CRON_EXPRESSION
+              value: 30 3 * * *
+            - name: BACKUP_FILENAME
+              value: pocket-id-%Y-%m-%dT%H-%M-%S.tar.gz
+            - name: BACKUP_RETENTION_DAYS
+              value: "14"
+            - name: TZ
+              value: Europe/London
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: 32Mi
+          volumeMounts:
+            - name: data
+              mountPath: /backup/pocket-id
+              readOnly: true
+            - name: archive
+              mountPath: /archive
+      volumes:
+        - name: data
+          hostPath:
+            path: /var/lib/docker/volumes/pocket_id_data/_data
+            type: Directory
+        - name: archive
+          hostPath:
+            path: /opt/countdown-server/backups/pocket-id
+            type: DirectoryOrCreate
 ---
 # Tinyauth, at https://tauth.countdown.build. It sends whoever isn't signed in to Pocket ID, and lets them into an app
 # if they're in its group. It only keeps who is signed in: after a restart, they're sent through Pocket ID again.
