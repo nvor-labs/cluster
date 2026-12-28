@@ -1,5 +1,5 @@
-# What the node has to tell: every pod's log and the log of every container Docker still runs on the host, to
-# VictoriaLogs, and the host's metrics with Fluent Bit's own, to VictoriaMetrics.
+# What the node has to tell: every pod's log, to VictoriaLogs, and the host's metrics with Fluent Bit's own, to
+# VictoriaMetrics.
 #
 # Every log record has `host` and, where its source names one, `service`, and a JSON line's own fields as the app wrote
 # them. `namespace` is the cluster's own.
@@ -10,7 +10,7 @@ service:
 
 pipeline:
   inputs:
-    # Both logs are read by looking for new lines, not with inotify: a host gives all its pods together only so many
+    # The logs are read by looking for new lines, not with inotify: a host gives all its pods together only so many
     # inotify instances, and where they have run out, a tail that wants one doesn't start.
     - name: tail
       path: /var/log/containers/*.log
@@ -20,16 +20,6 @@ pipeline:
       db: /state/pods.db
       inotify_watcher: false
       read_from_head: true
-      mem_buf_limit: 16MB
-      skip_long_lines: true
-      refresh_interval: 10
-    # Docker's containers, where the host has any: what isn't in the cluster.
-    - name: tail
-      path: /var/lib/docker/containers/*/*-json.log
-      parser: docker
-      tag: docker
-      db: /state/docker.db
-      inotify_watcher: false
       mem_buf_limit: 16MB
       skip_long_lines: true
       refresh_interval: 10
@@ -59,7 +49,7 @@ pipeline:
         - container
       reserve_data: true
       preserve_key: false
-    # What the container runtime's log format adds, which Docker's records don't have.
+    # What the container runtime's log format adds.
     - name: modify
       match: pods
       remove:
@@ -67,27 +57,18 @@ pipeline:
         - _p
     # A JSON line's fields. Any other line stays in `log`.
     - name: parser
-      match_regex: ^(pods|docker)$
+      match: pods
       key_name: log
       parser: json_log
       reserve_data: true
       preserve_key: false
-    # Docker puts a container's log tag (its name, where its logging options set one) in attrs.tag: that is its
-    # `service`.
-    - name: nest
-      match: docker
-      operation: lift
-      nested_under: attrs
     - name: modify
-      match: docker
-      rename: tag service
-    - name: modify
-      match_regex: ^(pods|docker)$
+      match: pods
       add: host ${NODE_NAME}
 
   outputs:
     - name: http
-      match_regex: ^(pods|docker)$
+      match: pods
       host: victoria-logs.countdown.svc
       port: 9428
       uri: /insert/jsonline?_stream_fields=service,host&_msg_field=_msg,msg,event,log&_time_field=date

@@ -10,7 +10,6 @@ a new host needs those made by hand, for the users 1000, 65534 and 1883. A few r
 | Home Assistant | `https://home.vorkinn.org` | Its own, so its phone app works |
 | Matrix | `https://matrix.vorkinn.org` | Pocket ID, through the Matrix app's own sign-in |
 | Element (Matrix in the browser) | `https://chat.vorkinn.org` | The same |
-| Beszel | `https://beszel.vorkinn.org` | Tinyauth, then as the Beszel user with the same email |
 | GitHub dashboard | `https://github.vorkinn.org` | Tinyauth, then GitHub. `/api/github/webhook` has none, and checks GitHub's signature |
 | Devi | `https://devi.vorkinn.org` | Its own, with Pocket ID, so its phone app works |
 | n8n | `https://n8n.vorkinn.org` | Tinyauth, then its owner's. `/webhook/` has none |
