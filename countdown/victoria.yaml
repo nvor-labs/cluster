@@ -31,8 +31,6 @@ spec:
             - -loggerFormat=json
           ports:
             - containerPort: 9428
-              hostIP: 172.17.0.1
-              hostPort: 15003
           readinessProbe:
             httpGet:
               path: /health
@@ -96,8 +94,6 @@ spec:
             - -loggerFormat=json
           ports:
             - containerPort: 8428
-              hostIP: 172.17.0.1
-              hostPort: 15004
           readinessProbe:
             httpGet:
               path: /health
