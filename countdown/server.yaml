@@ -95,9 +95,8 @@ spec:
               mountPath: /app/data
             - name: database-copy
               mountPath: /app/db-viewer
-            - name: new-data
+            - name: wizard
               mountPath: /srv/wizard
-              subPath: data
             - name: bikes-map
               mountPath: /srv/bikes-map
               readOnly: true
@@ -139,13 +138,9 @@ spec:
         - name: database-copy
           emptyDir: {}
         # The phone wizards the server unpacks, which wizard.yaml serves.
-        - name: new-data
+        - name: wizard
           hostPath:
-            path: /opt/countdown-server/wizard
-            type: DirectoryOrCreate
-        - name: old-data
-          hostPath:
-            path: /var/lib/docker/volumes/countdown_wizard/_data
+            path: /opt/countdown-server/wizard/data
             type: Directory
         # The provider below fills it.
         - name: bikes-map
@@ -222,15 +217,10 @@ spec:
             requests:
               memory: 128Mi
           volumeMounts:
-            - name: new-data
+            - name: bikes-map
               mountPath: /srv/bikes-map
-              subPath: data
       volumes:
-        - name: new-data
+        - name: bikes-map
           hostPath:
-            path: /opt/countdown-server/bikes-map
-            type: DirectoryOrCreate
-        - name: old-data
-          hostPath:
-            path: /var/lib/docker/volumes/countdown_bikes_map/_data
+            path: /opt/countdown-server/bikes-map/data
             type: Directory

@@ -1,8 +1,8 @@
 # home
 
 The home server's own services, on `nikolai-server`. Their data is in the host's `/srv/appdata`, whose folders
-[server-config](https://github.com/nvor-labs/server-config) makes, but for n8n's, which its own first start does. A few run as a user of their own, and won't start on
-a folder it can't write.
+[server-config](https://github.com/nvor-labs/server-config) makes, but for `n8n/data`: a new host needs that one made by
+hand, for the user 1000. A few run as a user of their own, and won't start on a folder it can't write.
 
 | Service | Address | Login |
 |---|---|---|

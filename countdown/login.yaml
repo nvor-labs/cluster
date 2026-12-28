@@ -54,23 +54,17 @@ spec:
             requests:
               memory: 128Mi
           volumeMounts:
-            - name: new-data
+            - name: data
               mountPath: /app/data
-              subPath: data
             - name: cache
               mountPath: /app/cache
             - name: tmp
               mountPath: /tmp
       volumes:
-        # `move-data` (kustomization.yaml) fills the first from the second, or Pocket ID doesn't start: it never starts
-        # with no users by mistake.
-        - name: new-data
+        # `Directory` means it must exist already: Pocket ID never starts with no users by mistake.
+        - name: data
           hostPath:
-            path: /opt/countdown-server/pocket-id
-            type: DirectoryOrCreate
-        - name: old-data
-          hostPath:
-            path: /var/lib/docker/volumes/pocket_id_data/_data
+            path: /opt/countdown-server/pocket-id/data
             type: Directory
         - name: cache
           emptyDir: {}
@@ -122,7 +116,6 @@ spec:
             - name: archive
               mountPath: /archive
       volumes:
-        # `Directory` means it must exist already, so this waits for Pocket ID's data to be there.
         - name: data
           hostPath:
             path: /opt/countdown-server/pocket-id/data
