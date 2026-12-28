@@ -25,7 +25,7 @@ spec:
           checkNewVersion: false
         ports:
           # 10.0.0.126 is the host's address in Oracle's network, where what's sent to its public one arrives. Not on
-          # its Tailscale address, nor Docker's.
+          # its Tailscale address.
           #
           # Port 80 only sends people on to https.
           web:

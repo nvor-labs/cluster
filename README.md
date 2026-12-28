@@ -14,8 +14,8 @@ The home server's Argo CD deploys to both. It applies `main` as soon as it chang
 - `dns/`: lets the pods look up the tailnet's names.
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
   Matrix, Beszel, Time Machine, the GitHub dashboard, n8n, the passport watcher, the static sites and the DNS record.
-- `logs/`: Fluent Bit, which sends every pod's log, and the log of every container Docker still runs on the host, to
-  VictoriaLogs, and the host's metrics to VictoriaMetrics. `config/` is its own configuration, not manifests.
+- `logs/`: Fluent Bit, which sends every pod's log to VictoriaLogs, and the host's metrics to VictoriaMetrics. `config/`
+  is its own configuration, not manifests.
 
 - `traefik/`: what Traefik, the way in to all of it, needs besides its chart (`apps/traefik.yaml`).
 - `prod/`: production's cluster, below.

@@ -1,5 +1,5 @@
-# Beszel, at https://beszel.vorkinn.org: the server's and its Docker containers' load. Tinyauth's Remote-Email header
-# signs you in as the user with that email. The hub reaches its agent through a socket in a folder they share.
+# Beszel, at https://beszel.vorkinn.org: the server's load. Tinyauth's Remote-Email header signs you in as the user with
+# that email. The hub reaches its agent through a socket in a folder they share.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -89,18 +89,11 @@ spec:
             requests:
               memory: 32Mi
           volumeMounts:
-            - name: docker
-              mountPath: /var/run/docker.sock
-              readOnly: true
             - name: data
               mountPath: /var/lib/beszel-agent
             - name: socket
               mountPath: /beszel_socket
       volumes:
-        - name: docker
-          hostPath:
-            path: /var/run/docker.sock
-            type: Socket
         - name: data
           hostPath:
             path: /srv/appdata/beszel/agent

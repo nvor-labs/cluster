@@ -144,11 +144,11 @@ jobs:
           persist-credentials: false
 
       # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
-      # mounted there for it to read, and the runner's Docker for Beszel's agent.
+      # mounted there for it to read.
       - name: Start k3s
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
-            --volume /var/run/docker.sock:/var/run/docker.sock --hostname "$NODE" \
+            --hostname "$NODE" \
             --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb
 
       # The add-ons are CoreDNS, the local-path provisioner and metrics-server. As on the real one, its own Traefik is
