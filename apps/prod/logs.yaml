@@ -1,0 +1,18 @@
+# The same log collector as dev's (logs/), unchanged.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-logs
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:nvor-labs/cluster.git
+    targetRevision: main
+    path: logs
+  destination:
+    name: countdown-prod
+    namespace: logs
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

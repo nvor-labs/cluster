@@ -1,0 +1,22 @@
+# Countdown: dev's manifests (countdown/) with production's differences (prod/countdown).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-countdown
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:nvor-labs/cluster.git
+    targetRevision: main
+    path: prod/countdown
+  destination:
+    name: countdown-prod
+    namespace: countdown
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      # Only what changed is applied. The providers and renderers roll out in groups here (prod/countdown), and Argo CD
+      # waits for each group it applies to be healthy. If it applied everything each time, a new version of theirs
+      # would also wait for whatever else in countdown isn't healthy.
+      - ApplyOutOfSyncOnly=true

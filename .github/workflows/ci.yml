@@ -131,7 +131,7 @@ jobs:
             runner: ubuntu-latest
           # Production, on its Arm host.
           - name: k3s (production)
-            apps: prod/apps
+            apps: apps/prod
             node: countdown-prod
             runner: ubuntu-24.04-arm
     env:
@@ -165,8 +165,8 @@ jobs:
             sleep 5
           done
 
-      # As Argo CD does for the cluster's root.yaml: the manifests directly in its apps folder. Those that name no
-      # namespace go into default.
+      # As Argo CD does for root.yaml, or apps/prod.yaml for production: the manifests directly in the apps folder.
+      # Those that name no namespace go into default.
       - name: Apply the cluster's apps
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
@@ -210,7 +210,8 @@ jobs:
               field '.spec.source.helm.valuesObject // {} | if .certificatesResolvers
                 then .certificatesResolvers[].acme.caServer = "https://acme.invalid/directory" else . end' \
                 > "$RUNNER_TEMP/values.json"
-              helm template "$(field .metadata.name)" "$(field .spec.source.chart)" --include-crds \
+              release=$(field '.spec.source.helm.releaseName // .metadata.name')
+              helm template "$release" "$(field .spec.source.chart)" --include-crds \
                 --repo "$(field .spec.source.repoURL)" --version "$(field .spec.source.targetRevision)" \
                 --namespace "$namespace" --values "$RUNNER_TEMP/values.json" |
                 kubectl apply --server-side --namespace "$namespace" --filename -
@@ -219,13 +220,14 @@ jobs:
       # As Argo CD does for each Application with a folder: builds it with Kustomize and applies that, into its
       # namespace (made if it's missing). Like Argo CD, it tries again if a chart's webhook isn't answering yet. The
       # Application's own patches aren't applied, so what one turns off is started here all the same. One whose folder
-      # is in another repository is left out.
+      # is in another repository is left out, and so is production's folder of Applications, whose job is the other one.
       - name: Apply each Application's folder
         timeout-minutes: 3
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           kubectl get applications --namespace argocd --output json |
             jq --raw-output '.items[].spec | select(.source.repoURL | endswith("/cluster.git"))
+              | select(.source.path != "apps/prod")
               | "\(.source.path) \(.destination.namespace)"' |
             while read -r path namespace; do
               kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
