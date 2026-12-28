@@ -192,6 +192,9 @@ jobs:
           docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
             /srv/appdata/n8n/data
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
+          # Something for Devi's `move-data` to move, as it stops at an empty volume.
+          docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/devi_{data,mqtt}/_data
+          docker exec "$CLUSTER" touch /var/lib/docker/volumes/devi_{data,mqtt}/_data/.moved-by-ci
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
@@ -234,16 +237,18 @@ jobs:
 
       # This cluster can't log in to OpenBao, so this makes the Secrets External Secrets would, all with one throwaway
       # value. It's a valid Fernet key, as countdown-server needs one. The GitHub dashboard stops at a key or a bot
-      # token of the wrong form, but does without them, so it gets none.
+      # token of the wrong form, but does without them, so it gets none. Nor does Devi get the client ID of its GitHub
+      # App, without which it doesn't read the App's key, or Firebase's key.
       - name: Create the Secrets the apps need
         run: |
           docker exec "$CLUSTER" kubectl get externalsecrets --all-namespaces --output json |
-            jq '.items[] |= {
+            jq '.items[] |= (.metadata.name as $name | {
                 apiVersion: "v1", kind: "Secret",
                 metadata: {name: .metadata.name, namespace: .metadata.namespace},
                 stringData: (.spec.data | map({(.secretKey): "Y2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2k="}) | add
-                  | del(.GITHUB_APP_ID, .GITHUB_APP_PRIVATE_KEY, .TELEGRAM_BOT_TOKEN, .TELEGRAM_CHAT_ID))
-              }' |
+                  | del(.GITHUB_APP_ID, .GITHUB_APP_PRIVATE_KEY, .TELEGRAM_BOT_TOKEN, .TELEGRAM_CHAT_ID)
+                  | if $name == "devi" then del(.GITHUB_APP_CLIENT_ID, .FCM_SERVICE_ACCOUNT_BASE64) else . end)
+              })' |
             docker exec --interactive "$CLUSTER" kubectl apply --filename -
 
       # Matrix looks its login up as it starts, and stops if it can't. The real one is Pocket ID on the home server,
@@ -272,6 +277,16 @@ jobs:
               done
               exit "$failed"
             }
+
+      # Each folder that `move-data` fills has what was in Docker's volume, and its app's user can write it.
+      - name: Check Devi's data moved out of Docker's volumes
+        if: matrix.apps == 'apps'
+        run: |
+          stat() { docker exec "$CLUSTER" stat -c "$1" "$2"; }
+          docker exec "$CLUSTER" ls -la /srv/appdata/devi/data /srv/appdata/devi-mqtt/data
+          test "$(stat %u /srv/appdata/devi/data/.moved-by-ci)" = 65534
+          test "$(stat %u /srv/appdata/devi-mqtt/data/.moved-by-ci)" = 1883
+          test "$(stat %a /srv/appdata/devi)" = 700
 
       - name: Show the cluster's state
         if: failure()

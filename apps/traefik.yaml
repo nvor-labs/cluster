@@ -53,7 +53,7 @@ spec:
           enabled: false
         providers:
           kubernetesIngress:
-            # For Devi, which is still in Docker.
+            # For going back to Devi in Docker. To go with home/devi.yaml's `move-data`.
             allowExternalNameServices: true
             # Argo CD waits for each Ingress to have an address.
             ingressEndpoint:

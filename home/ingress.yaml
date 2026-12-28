@@ -298,6 +298,8 @@ spec:
                 port:
                   number: 5678
 ---
+# No `login`: its phone app can't get past one, so it checks Pocket ID's tokens itself. Only port 8080, never the one
+# for notifications, which asks for no token.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -314,18 +316,7 @@ spec:
               service:
                 name: devi
                 port:
-                  number: 8090
----
-# Devi is still in Docker, at the host's address on Docker's own network, which nothing off the host can reach.
-apiVersion: v1
-kind: Service
-metadata:
-  name: devi
-spec:
-  type: ExternalName
-  externalName: 172.17.0.1
-  ports:
-    - port: 8090
+                  number: 8080
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

@@ -1,0 +1,332 @@
+# Devi (https://github.com/nvor-labs/devi), the server of the phone app that follows pull requests, releases,
+# touchscreens and what runs on both clusters, at https://devi.vorkinn.org. It checks who calls it itself: /rpc needs a
+# token from Pocket ID, and /webhooks/github GitHub's signature. kustomization.yaml has its version.
+#
+# Only one may run at a time: two would both notify the phones. What it may see and restart is in devi-access.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devi
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: devi
+  template:
+    metadata:
+      labels:
+        app: devi
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      # With its token, unlike the other apps' here: Devi reaches Argo CD with it.
+      serviceAccountName: devi
+      initContainers:
+        # Moves its data out of Docker's volume, once: the first start copies `old-data` to `new-data`, and every later
+        # one leaves both alone. The folder `data` appears once the copy is whole. To go once this has run for a while.
+        - name: move-data
+          image: docker.io/library/alpine:3.25
+          command:
+            - sh
+            - -euc
+            - |
+              # As closed to the host's other users as Docker's folder was.
+              chmod 700 /new
+              if [ -d /new/data ]; then exit 0; fi
+              # Where Traefik found it in Docker. While it runs there, the data can still change.
+              if nc -z -w 3 172.17.0.1 8090; then
+                echo "Devi still runs in Docker: docker stop devi-server-1 devi-mqtt-1" >&2
+                exit 1
+              fi
+              [ -n "$(ls -A /old)" ] || { echo "there is nothing to move" >&2; exit 1; }
+              rm -rf /new/partial
+              cp -a /old /new/partial
+              diff -r /old /new/partial >/dev/null || { echo "the copy differs" >&2; exit 1; }
+              chown -R "$OWNER:$OWNER" /new/partial
+              sync
+              mv /new/partial /new/data
+              echo "moved $(du -sh /new/data | cut -f1)"
+          env:
+            - name: OWNER
+              value: "65534"
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: old-data
+              mountPath: /old
+              readOnly: true
+            - name: new-data
+              mountPath: /new
+      containers:
+        - name: devi
+          image: ghcr.io/nvor-labs/devi-server
+          env:
+            - name: OIDC_ISSUER
+              value: https://id.vorkinn.org
+            - name: OIDC_CLIENT_ID
+              value: e319f492-918e-4955-b597-f61f1eb845a8
+            # The phones to notify, and the latest notifications.
+            - name: INSTALLATIONS_FILE
+              value: /data/installations.json
+            - name: NOTIFICATIONS_FILE
+              value: /data/notifications.json
+            # Below, where it publishes the answers to other apps' notifications.
+            - name: NOTIFY_MQTT_HOST
+              value: devi-mqtt
+            # The brokers each environment's countdown-server publishes the touchscreens' states to, over the tailnet.
+            - name: COUNTDOWN_DEV_MQTT_HOST
+              value: nikolai-server.tail7c722e.ts.net
+            - name: COUNTDOWN_DEV_MQTT_PORT
+              value: "1883"
+            - name: COUNTDOWN_PROD_MQTT_HOST
+              value: countdown-prod.tail7c722e.ts.net
+            - name: COUNTDOWN_PROD_MQTT_PORT
+              value: "1883"
+            # The Argo CD which deploys to both clusters, by way of this cluster's API. The host is the node's name,
+            # which the API's certificate has too. Devi reads the files each time, so a Secret that comes later needs
+            # no restart.
+            - name: ARGOCD_K3S_URL
+              value: https://kubernetes.default.svc
+            - name: ARGOCD_K3S_HOST
+              value: nikolai-server
+            - name: ARGOCD_K3S_TOKEN_FILE
+              value: /var/run/secrets/kubernetes.io/serviceaccount/token
+            - name: ARGOCD_K3S_CA_FILE
+              value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+            - name: ARGOCD_TOKEN_FILE
+              value: /etc/devi/argocd/token
+            # What Argo CD calls each environment's cluster. It knows production's from argocd/clusters.yaml.
+            - name: COUNTDOWN_DEV_CLUSTER
+              value: in-cluster
+            - name: COUNTDOWN_PROD_CLUSTER
+              value: countdown-prod
+          envFrom:
+            - secretRef:
+                name: devi
+          ports:
+            - containerPort: 8080
+            # Takes notifications without a token: never for Traefik (network-policy.yaml).
+            - containerPort: 8081
+          # Only whether it accepts connections, as it has no page to ask for without a login.
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            timeoutSeconds: 5
+          securityContext:
+            # nobody. The image has no user of its own.
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 256Mi
+          volumeMounts:
+            - name: new-data
+              mountPath: /data
+              subPath: data
+            - name: argocd
+              mountPath: /etc/devi/argocd
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # `move-data` fills the first from the second, or Devi doesn't start: it never forgets the phones by mistake.
+        - name: new-data
+          hostPath:
+            path: /srv/appdata/devi
+            type: DirectoryOrCreate
+        - name: old-data
+          hostPath:
+            path: /var/lib/docker/volumes/devi_data/_data
+            type: Directory
+        # Without it Devi runs all the same, with an empty containers tab.
+        - name: argocd
+          secret:
+            secretName: devi-argocd
+            optional: true
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devi
+spec:
+  type: ClusterIP
+  selector:
+    app: devi
+  ports:
+    - port: 8080
+---
+# Where other apps send notifications, at http://devi-notify:8081/notify/<their name>. It asks for no token, so who may
+# reach it is up to network-policy.yaml, and it may never have an Ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: devi-notify
+spec:
+  selector:
+    app: devi
+  ports:
+    - port: 8081
+---
+# Where the answers to those notifications wait a week for the apps that asked, at devi/notifications/<id>/response.
+# There's no token here either: whatever can reach it reads every answer, and nothing else. Only Devi publishes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devi-mqtt
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: devi-mqtt
+  template:
+    metadata:
+      labels:
+        app: devi-mqtt
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      initContainers:
+        # As Devi's own above.
+        - name: move-data
+          image: docker.io/library/alpine:3.25
+          command:
+            - sh
+            - -euc
+            - |
+              # As closed to the host's other users as Docker's folder was.
+              chmod 700 /new
+              if [ -d /new/data ]; then exit 0; fi
+              # Where Traefik found it in Docker. While it runs there, the data can still change.
+              if nc -z -w 3 172.17.0.1 8090; then
+                echo "Devi still runs in Docker: docker stop devi-server-1 devi-mqtt-1" >&2
+                exit 1
+              fi
+              [ -n "$(ls -A /old)" ] || { echo "there is nothing to move" >&2; exit 1; }
+              rm -rf /new/partial
+              cp -a /old /new/partial
+              diff -r /old /new/partial >/dev/null || { echo "the copy differs" >&2; exit 1; }
+              chown -R "$OWNER:$OWNER" /new/partial
+              sync
+              mv /new/partial /new/data
+              echo "moved $(du -sh /new/data | cut -f1)"
+          env:
+            - name: OWNER
+              value: "1883"
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: old-data
+              mountPath: /old
+              readOnly: true
+            - name: new-data
+              mountPath: /new
+      containers:
+        - name: devi-mqtt
+          image: docker.io/library/eclipse-mosquitto:2.1.4-alpine
+          # The password goes to mosquitto_passwd on its stdin, so it never shows in the process list. Every change is
+          # saved as it comes, so a power cut loses no answer. Its files are where the host's AppArmor profile for
+          # Mosquitto lets it open them, as in countdown/mosquitto.yaml.
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              umask 077
+              cd /etc/mosquitto
+              # From before a restart: mosquitto_passwd won't write over it.
+              rm -f passwords
+              [ -n "$DEVI_PASSWORD" ] || { echo "the password is empty" >&2; exit 1; }
+              printf '%s\n%s\n' "$DEVI_PASSWORD" "$DEVI_PASSWORD" | mosquitto_passwd -c passwords devi >/dev/null
+              # The first line is for whoever gives no name.
+              cat > acl <<EOF
+              topic read devi/notifications/+/response
+
+              user devi
+              topic write devi/notifications/+/response
+              EOF
+              cat > mosquitto.conf <<EOF
+              listener 1883 0.0.0.0
+              allow_anonymous true
+              password_file /etc/mosquitto/passwords
+              acl_file /etc/mosquitto/acl
+              persistence true
+              persistence_location /var/lib/mosquitto/
+              autosave_on_changes true
+              autosave_interval 1
+              connection_messages false
+              log_dest stdout
+              log_type error
+              log_type warning
+              log_type notice
+              EOF
+              exec mosquitto -c /etc/mosquitto/mosquitto.conf
+          envFrom:
+            - secretRef:
+                name: devi-mqtt
+          ports:
+            - containerPort: 1883
+          readinessProbe:
+            tcpSocket:
+              port: 1883
+            timeoutSeconds: 5
+          securityContext:
+            # The image's `mosquitto` user.
+            runAsUser: 1883
+            runAsGroup: 1883
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 32Mi
+            limits:
+              memory: 96Mi
+          volumeMounts:
+            - name: new-data
+              mountPath: /var/lib/mosquitto
+              subPath: data
+            - name: config
+              mountPath: /etc/mosquitto
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: new-data
+          hostPath:
+            path: /srv/appdata/devi-mqtt
+            type: DirectoryOrCreate
+        - name: old-data
+          hostPath:
+            path: /var/lib/docker/volumes/devi_mqtt/_data
+            type: Directory
+        - name: config
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir:
+            medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devi-mqtt
+spec:
+  selector:
+    app: devi-mqtt
+  ports:
+    - port: 1883

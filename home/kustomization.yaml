@@ -5,6 +5,7 @@ resources:
   - beszel.yaml
   - cloudflare-ddns.yaml
   - devi-access.yaml
+  - devi.yaml
   - embassy-watcher.yaml
   - github-dashboard.yaml
   - home-assistant.yaml
@@ -18,8 +19,10 @@ resources:
   - timemachine.yaml
   - tinyauth.yaml
 
-# The dashboard's release, which its release workflow moves (.github/workflows/bump.yml).
+# The releases of our own apps, which their release workflows move (.github/workflows/bump.yml).
 images:
+  - name: ghcr.io/nvor-labs/devi-server
+    newTag: v0.0.1
   - name: ghcr.io/nvor-labs/github-dashboard
     newTag: v1.52.0
 
