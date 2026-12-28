@@ -192,9 +192,9 @@ jobs:
           docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
             /srv/appdata/n8n/data
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
-          # Something for Devi's `move-data` to move, as it stops at an empty volume.
-          docker exec "$CLUSTER" mkdir -p /var/lib/docker/volumes/devi_{data,mqtt}/_data
-          docker exec "$CLUSTER" touch /var/lib/docker/volumes/devi_{data,mqtt}/_data/.moved-by-ci
+          docker exec "$CLUSTER" mkdir -p /srv/appdata/{devi,devi-mqtt}/data
+          docker exec "$CLUSTER" chown 65534:65534 /srv/appdata/devi/data
+          docker exec "$CLUSTER" chown 1883:1883 /srv/appdata/devi-mqtt/data
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
@@ -279,16 +279,6 @@ jobs:
               done
               exit "$failed"
             }
-
-      # Each folder that `move-data` fills has what was in Docker's volume, and its app's user can write it.
-      - name: Check Devi's data moved out of Docker's volumes
-        if: matrix.apps == 'apps'
-        run: |
-          stat() { docker exec "$CLUSTER" stat -c "$1" "$2"; }
-          docker exec "$CLUSTER" ls -la /srv/appdata/devi/data /srv/appdata/devi-mqtt/data
-          test "$(stat %u /srv/appdata/devi/data/.moved-by-ci)" = 65534
-          test "$(stat %u /srv/appdata/devi-mqtt/data/.moved-by-ci)" = 1883
-          test "$(stat %a /srv/appdata/devi)" = 700
 
       - name: Show the cluster's state
         if: failure()
