@@ -1,0 +1,15 @@
+# What lets this Argo CD deploy to production (argocd/clusters.yaml has the other end).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-access
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:nvor-labs/cluster.git
+    targetRevision: main
+    path: prod/access
+  destination:
+    name: countdown-prod
+    namespace: kube-system

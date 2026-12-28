@@ -1,0 +1,18 @@
+# What Traefik (traefik.yaml) needs that its chart doesn't have.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-traefik-config
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:nvor-labs/cluster.git
+    targetRevision: main
+    path: prod/traefik
+  destination:
+    name: countdown-prod
+    namespace: traefik
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
