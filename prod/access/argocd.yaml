@@ -1,0 +1,37 @@
+# Who the home server's Argo CD is to this cluster. It deploys everything here, so it may do everything here. Its token
+# is in OpenBao, where only that Argo CD reads it (argocd/clusters.yaml).
+#
+# None of this is ever deleted from here, as that would lock Argo CD out. It isn't in the namespace `argocd`, which goes
+# with production's own Argo CD.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-home
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argocd-home
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: argocd-home
+    namespace: kube-system
+---
+# Its token, which Kubernetes fills in and which doesn't expire. To take it back, delete this Secret by hand: Argo CD
+# puts it back with another token, once that's in OpenBao too.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argocd-home
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    kubernetes.io/service-account.name: argocd-home
+type: kubernetes.io/service-account-token
