@@ -44,17 +44,12 @@ spec:
             limits:
               memory: 512Mi
           volumeMounts:
-            - name: new-data
+            - name: data
               mountPath: /victoria-logs-data
-              subPath: data
       volumes:
-        - name: new-data
+        - name: data
           hostPath:
-            path: /opt/countdown-server/victoria-logs
-            type: DirectoryOrCreate
-        - name: old-data
-          hostPath:
-            path: /var/lib/docker/volumes/victoria_logs_data/_data
+            path: /opt/countdown-server/victoria-logs/data
             type: Directory
 ---
 apiVersion: v1
@@ -113,19 +108,14 @@ spec:
             limits:
               memory: 512Mi
           volumeMounts:
-            - name: new-data
+            - name: data
               mountPath: /victoria-metrics-data
-              subPath: data
             - name: dashboards
               mountPath: /vmui-dashboards
       volumes:
-        - name: new-data
+        - name: data
           hostPath:
-            path: /opt/countdown-server/victoria-metrics
-            type: DirectoryOrCreate
-        - name: old-data
-          hostPath:
-            path: /var/lib/docker/volumes/victoria_metrics_data/_data
+            path: /opt/countdown-server/victoria-metrics/data
             type: Directory
         - name: dashboards
           configMap:

@@ -176,27 +176,22 @@ jobs:
           kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
           kubectl apply --filename "/repo/$APPS/"
 
-      # The folders on the host that pods mount, which are Docker Compose's. Production's host has countdown's only, and
-      # the rest do no harm there.
+      # The folders on the host that pods mount. Production's host has countdown's only, and the rest do no harm there.
       - name: Make the host's folders
         run: |
-          for folder in /opt/countdown-server/data /var/lib/docker/volumes/countdown_{wizard,bikes_map}/_data; do
+          for folder in /opt/countdown-server/{data,wizard/data,bikes-map/data}; do
             docker exec "$CLUSTER" mkdir -p "$folder"
             docker exec "$CLUSTER" chown 10002:10002 "$folder"
           done
           docker exec "$CLUSTER" mkdir -p \
-            /var/lib/docker/volumes/{victoria_logs,victoria_metrics,pocket_id,home_n8n}_data/_data
-          docker exec "$CLUSTER" chown 65532:65532 /var/lib/docker/volumes/pocket_id_data/_data
+            /opt/countdown-server/{victoria-logs,victoria-metrics,pocket-id}/data /srv/appdata/n8n/data
+          docker exec "$CLUSTER" chown 65532:65532 /opt/countdown-server/pocket-id/data
           docker exec "$CLUSTER" mkdir -p /run/dbus /srv/backups/{pocket-id,timemachine} \
             /srv/appdata/{homeassistant,continuwuity,pocket-id/data} /srv/{sites,releases} \
             /srv/appdata/{beszel/{data,agent,socket},timemachine/samba-{lib,cache}}
           docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
-            /var/lib/docker/volumes/home_n8n_data/_data
+            /srv/appdata/n8n/data
           docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
-          # Something for `move-data` to move, as it stops at an empty volume.
-          for volume in countdown_{wizard,bikes_map} {victoria_logs,victoria_metrics,pocket_id,home_n8n}_data; do
-            docker exec "$CLUSTER" touch "/var/lib/docker/volumes/$volume/_data/.moved-by-ci"
-          done
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
@@ -271,16 +266,6 @@ jobs:
               done
               exit "$failed"
             }
-
-      # Every folder that `move-data` fills has what was in Docker's volume, with its owner.
-      - name: Check the data moved out of Docker's volumes
-        run: |
-          folders=(/opt/countdown-server/{pocket-id,victoria-logs,victoria-metrics,wizard,bikes-map}/data)
-          if [ "$APPS" = apps ]; then folders+=(/srv/appdata/n8n/data); fi
-          for folder in "${folders[@]}"; do docker exec "$CLUSTER" ls -ld "$folder/.moved-by-ci" "$folder"; done
-          test "$(docker exec "$CLUSTER" stat -c %u /opt/countdown-server/pocket-id/data)" = 65532
-          test "$(docker exec "$CLUSTER" stat -c %u /opt/countdown-server/wizard/data)" = 10002
-          test "$(docker exec "$CLUSTER" stat -c %a /opt/countdown-server/pocket-id)" = 700
 
       - name: Show the cluster's state
         if: failure()
