@@ -3,4 +3,5 @@ kind: Kustomization
 
 resources:
   - config.yaml
+  - devi.yaml
   - ingress.yaml

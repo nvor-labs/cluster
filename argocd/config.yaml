@@ -6,7 +6,7 @@
 # else nothing. Argo CD's own `admin` is off: without Pocket ID, use `kubectl` on the host.
 #
 # `homepage` is the account Homepage's tile reads the apps' state with. It has no password, only a token, and can do
-# nothing else.
+# nothing else. `devi` is Devi's: with its token it reads the apps' state, and restarts them.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -24,6 +24,7 @@ data:
     refreshTokenThreshold: 5m
   admin.enabled: "false"
   accounts.homepage: apiKey
+  accounts.devi: apiKey
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -36,3 +37,8 @@ data:
     g, admins, role:admin
   policy.homepage.csv: |
     p, homepage, applications, get, */*, allow
+  policy.devi.csv: |
+    p, devi, applications, get, */*, allow
+    p, devi, applications, action/apps/DaemonSet/restart, */*, allow
+    p, devi, applications, action/apps/Deployment/restart, */*, allow
+    p, devi, applications, action/apps/StatefulSet/restart, */*, allow

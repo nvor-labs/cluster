@@ -1,0 +1,24 @@
+# What lets Devi, on the home server's cluster, see how this cluster's apps are doing.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: devi
+  namespace: argocd
+  finalizers:
+    # Deleting this file removes what it deployed too.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/nvor-labs/cluster.git
+    targetRevision: main
+    path: prod/devi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: devi
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

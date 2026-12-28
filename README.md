@@ -26,7 +26,10 @@ its own that follows `main` too. `prod/` has what that one deploys:
 
 - `prod/root.yaml`: its Application for everything in `prod/apps`. Applied by hand, once, on that cluster:
   `kubectl apply -f prod/root.yaml`.
-- `prod/apps/`: its Applications: External Secrets, Traefik, the log collector (`logs/`, unchanged) and countdown.
+- `prod/apps/`: its Applications: External Secrets, Traefik, the log collector (`logs/`, unchanged), countdown, Argo CD's
+  settings and Devi's access.
+- `prod/argocd/`: Devi's account in Argo CD. The rest of that Argo CD's settings aren't here.
+- `prod/devi/`: what Devi may see of the cluster.
 - `prod/countdown/`: countdown as production runs it, which is `countdown/` with the differences its
   `kustomization.yaml` lists: the addresses on countdown.run, the paths in OpenBao (`secrets.yaml`), the node, no
   viewers and no Matrix. It also has the versions that run there, which are production's own.
@@ -64,6 +67,39 @@ annotations:
 
 An app's release calls `.github/workflows/bump.yml`, which opens a pull request here moving its versions. Merging it
 is the deploy. To roll back, revert it.
+
+## Devi's access
+
+[Devi](https://github.com/nvor-labs/devi) lists what runs on both clusters, from Kubernetes' API, and restarts it through
+Argo CD, which it reaches by way of the same API. It can't read a Secret, change an app or sync one:
+
+- `home/devi-access.yaml` and `prod/devi/`: the service account `devi`, which may only read pods and what runs them.
+- `argocd/` and `prod/argocd/`: Argo CD's account `devi`, which may only read the apps and restart them, and the way to it.
+
+Its tokens don't expire. To make them, once Argo CD has applied the above, on a computer that has `bao` and is signed in
+to it. Each goes straight into OpenBao, and nothing prints it. This is for the home server's cluster:
+
+```bash
+ssh nikolai-server "sudo k3s kubectl -n argocd exec argocd-application-controller-0 -- argocd account generate-token --core --account devi" |
+  tr -d '\n' | bao kv put secret/devi/cluster/dev argocd_token=-
+```
+
+And for production's, where Devi is outside the cluster and needs Kubernetes' own token and certificate as well:
+
+```bash
+ssh countdown-prod "sudo k3s kubectl -n argocd exec argocd-application-controller-0 -- argocd account generate-token --core --account devi" |
+  tr -d '\n' | bao kv put secret/devi/cluster/prod argocd_token=-
+ssh countdown-prod "sudo k3s kubectl -n devi get secret devi -o jsonpath='{.data.token}'" |
+  base64 -d | bao kv patch secret/devi/cluster/prod k3s_token=-
+ssh countdown-prod "sudo k3s kubectl -n devi get secret devi -o jsonpath='{.data.ca\.crt}'" |
+  base64 -d | bao kv patch secret/devi/cluster/prod k3s_ca=-
+```
+
+Devi calls production's API at `countdown-prod`'s name on the tailnet, port 6443, so Tailscale's access rules have to let
+the home server reach that.
+
+To take a token of Argo CD's back, run `argocd account get --core --account devi` in the same place for its ID, and then
+`argocd account delete-token --core --account devi <ID>`.
 
 ## Countdown's logins
 
