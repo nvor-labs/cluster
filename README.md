@@ -1,7 +1,7 @@
 # cluster
 
 What runs on the k3s clusters: the home server's, which the folders below are for, and [production's](#production).
-Argo CD applies `main` as soon as it changes, so merging is deploying.
+The home server's Argo CD deploys to both. It applies `main` as soon as it changes, so merging is deploying.
 
 - `root.yaml`: the Argo CD Application that deploys everything in `apps/`. Applied by hand, once.
 - `apps/`: one Argo CD Application per app, each naming the folder its manifests are in, here or in
@@ -22,17 +22,17 @@ Argo CD applies `main` as soon as it changes, so merging is deploying.
 
 ## Production
 
-Countdown's production runs on a cluster of its own, on its Oracle host (the node `countdown-prod`), with an Argo CD of
-its own that follows `main` too. `prod/` has what that one deploys:
+Countdown's production runs on a cluster of its own, on its Oracle host (the node `countdown-prod`). The home server's
+Argo CD deploys to it over the tailnet, on port 6443. While the home server or the tailnet is down, production keeps
+running as it is, but nothing deploys there or is put right.
 
-- `prod/root.yaml`: its Application for everything in `prod/apps`. Applied by hand, once, on that cluster:
-  `kubectl apply -f prod/root.yaml`.
-- `prod/apps/`: its Applications: External Secrets, Traefik, the log collector (`logs/`, unchanged), countdown, Argo CD's
-  settings and Devi's access.
-- `prod/access/`: what lets the home server's Argo CD deploy here, which it's going to take over. That one knows this
-  cluster from `argocd/clusters.yaml`.
-- `prod/argocd/`: Devi's account in Argo CD. The rest of that Argo CD's settings aren't here.
-- `prod/devi/`: what Devi may see of the cluster.
+- `apps/prod.yaml`: the Application for everything in `apps/prod`.
+- `apps/prod/`: production's Applications: External Secrets, Traefik, the log collector (`logs/`, unchanged) and
+  countdown. They have `prod-` before their name, as the home server's have the same ones. None has a finalizer, so
+  deleting a file here leaves what it deployed.
+- `prod/access/`: what lets that Argo CD in. It knows this cluster from `argocd/clusters.yaml`.
+- `prod/root.yaml`, `prod/apps/`, `prod/argocd/` and `prod/devi/`: left from when production had an Argo CD of its own.
+  **Don't change or delete these before that one is gone**: it would delete what they deployed.
 - `prod/countdown/`: countdown as production runs it, which is `countdown/` with the differences its
   `kustomization.yaml` lists: the addresses on countdown.run, the paths in OpenBao (`secrets.yaml`), the node, no
   viewers and no Matrix. It also has the versions that run there, which are production's own.
