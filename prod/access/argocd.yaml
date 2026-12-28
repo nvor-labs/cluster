@@ -1,8 +1,7 @@
 # Who the home server's Argo CD is to this cluster. It deploys everything here, so it may do everything here. Its token
 # is in OpenBao, where only that Argo CD reads it (argocd/clusters.yaml).
 #
-# None of this is ever deleted from here, as that would lock Argo CD out. It isn't in the namespace `argocd`, which goes
-# with production's own Argo CD.
+# None of this is ever deleted from here, as that would lock Argo CD out.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

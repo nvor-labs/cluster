@@ -31,8 +31,6 @@ running as it is, but nothing deploys there or is put right.
   countdown. They have `prod-` before their name, as the home server's have the same ones. None has a finalizer, so
   deleting a file here leaves what it deployed.
 - `prod/access/`: what lets that Argo CD in. It knows this cluster from `argocd/clusters.yaml`.
-- `prod/root.yaml`, `prod/apps/`, `prod/argocd/` and `prod/devi/`: left from when production had an Argo CD of its own.
-  **Don't change or delete these before that one is gone**: it would delete what they deployed.
 - `prod/countdown/`: countdown as production runs it, which is `countdown/` with the differences its
   `kustomization.yaml` lists: the addresses on countdown.run, the paths in OpenBao (`secrets.yaml`), the node, no
   viewers and no Matrix. It also has the versions that run there, which are production's own.
