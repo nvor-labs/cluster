@@ -142,19 +142,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # The pull request merged into main, and main
+
+      # What only production has (prod/ and apps/prod/) changes nothing of dev's, so then the steps below are skipped
+      # for dev. It's a step and not a job of its own, which every other pull request would wait for.
+      - name: See whether the pull request changes this cluster
+        id: scope
+        run: |
+          changed=true
+          if [ "$APPS" = apps ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            others=$(git diff --name-only HEAD^1 HEAD -- ':!prod/' ':!apps/prod/')
+            if [ -z "$others" ]; then
+              changed=false
+              echo "::notice::Only production changes, so there is nothing to check for $NODE."
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
-      # mounted there for it to read.
+      # mounted there for it to read. The kubelet looks at each pod every 5 seconds, not every minute: a pod which
+      # started before a Secret it mounts was filled, as External Secrets' webhook may, sees it no sooner than that.
       - name: Start k3s
+        if: steps.scope.outputs.changed == 'true'
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
             --hostname "$NODE" \
-            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb
+            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb \
+            --kubelet-arg=sync-frequency=5s
 
       # The add-ons are CoreDNS, the local-path provisioner and metrics-server. As on the real one, its own Traefik is
       # off. Waiting for them means manifests can rely on them, such as a local-path volume. Until the
       # API server is up and they exist, `kubectl wait` fails straight away, so this retries it.
       - name: Wait for k3s and its bundled add-ons
+        if: steps.scope.outputs.changed == 'true'
         timeout-minutes: 5
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
@@ -168,6 +188,7 @@ jobs:
       # As Argo CD does for root.yaml, or apps/prod.yaml for production: the manifests directly in the apps folder.
       # Those that name no namespace go into default.
       - name: Apply the cluster's apps
+        if: steps.scope.outputs.changed == 'true'
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           crds="https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/crds"
@@ -178,6 +199,7 @@ jobs:
 
       # The folders on the host that pods mount. Production's host has countdown's only, and the rest do no harm there.
       - name: Make the host's folders
+        if: steps.scope.outputs.changed == 'true'
         run: |
           for folder in /opt/countdown-server/{data,wizard/data,bikes-map/data}; do
             docker exec "$CLUSTER" mkdir -p "$folder"
@@ -198,9 +220,11 @@ jobs:
 
       # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
       # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
-      # the real one would check production's names by calling the real server. Helm runs outside the repository,
-      # where a newer one takes the folder traefik/ for the chart of that name.
+      # the real one would check production's names by calling the real server. External Secrets' webhook, which takes
+      # 20 seconds or more to be ready, isn't waited for: "Validate the ExternalSecrets" asks it once it is. Helm runs
+      # outside the repository, where a newer one takes the folder traefik/ for the chart of that name.
       - name: Apply each Application's Helm chart
+        if: steps.scope.outputs.changed == 'true'
         working-directory: ${{ runner.temp }}
         run: |
           kubectl() { docker exec --interactive "$CLUSTER" kubectl "$@"; }
@@ -210,8 +234,10 @@ jobs:
               field() { jq --raw-output "$1" <<< "$app"; }
               namespace=$(field .spec.destination.namespace)
               kubectl create namespace "$namespace" < /dev/null
-              field '.spec.source.helm.valuesObject // {} | if .certificatesResolvers
-                then .certificatesResolvers[].acme.caServer = "https://acme.invalid/directory" else . end' \
+              field '.spec.source.chart as $chart | .spec.source.helm.valuesObject // {}
+                | if .certificatesResolvers
+                  then .certificatesResolvers[].acme.caServer = "https://acme.invalid/directory" else . end
+                | if $chart == "external-secrets" then .webhook.failurePolicy = "Ignore" else . end' \
                 > "$RUNNER_TEMP/values.json"
               release=$(field '.spec.source.helm.releaseName // .metadata.name')
               helm template "$release" "$(field .spec.source.chart)" --include-crds \
@@ -225,6 +251,7 @@ jobs:
       # Application's own patches aren't applied, so what one turns off is started here all the same. One whose folder
       # is in another repository is left out, and so is production's folder of Applications, whose job is the other one.
       - name: Apply each Application's folder
+        if: steps.scope.outputs.changed == 'true'
         timeout-minutes: 3
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
@@ -242,6 +269,7 @@ jobs:
       # token of the wrong form, but does without them, so it gets none. Nor does Devi get the client ID of its GitHub
       # App, without which it doesn't read the App's key, or Firebase's key.
       - name: Create the Secrets the apps need
+        if: steps.scope.outputs.changed == 'true'
         run: |
           docker exec "$CLUSTER" kubectl get externalsecrets --all-namespaces --output json |
             jq '.items[] |= (.metadata.name as $name | {
@@ -256,7 +284,7 @@ jobs:
       # Matrix looks its login up as it starts, and stops if it can't. The real one is Pocket ID on the home server,
       # which this shouldn't depend on: with that down, every pull request here would wait for minutes, the fix's too.
       - name: Give Matrix a login that isn't on the home server
-        if: matrix.apps == 'apps'
+        if: steps.scope.outputs.changed == 'true' && matrix.apps == 'apps'
         run: |
           docker exec "$CLUSTER" kubectl set env deployment/matrix --namespace home \
             CONTINUWUITY_OAUTH__OIDC__DISCOVERY_URL=https://accounts.google.com
@@ -264,10 +292,11 @@ jobs:
       # CoreDNS doesn't start with a configuration it can't read, and then no pod can look up a name. It was running
       # before dns/ was applied, so this has it start again with that, and the next step waits for it.
       - name: Restart CoreDNS with the settings in dns/
-        if: matrix.apps == 'apps'
+        if: steps.scope.outputs.changed == 'true' && matrix.apps == 'apps'
         run: docker exec "$CLUSTER" kubectl rollout restart deployment/coredns --namespace kube-system
 
       - name: Wait for every workload to roll out
+        if: steps.scope.outputs.changed == 'true'
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           kubectl get deployments,statefulsets,daemonsets --all-namespaces \
@@ -279,6 +308,13 @@ jobs:
               done
               exit "$failed"
             }
+
+      # Changes nothing: the server only has External Secrets' webhook look at each, which rejects one that's wrong.
+      - name: Validate the ExternalSecrets
+        if: steps.scope.outputs.changed == 'true'
+        run: |
+          docker exec "$CLUSTER" kubectl annotate externalsecrets,secretstores --all --all-namespaces \
+            --dry-run=server ci=validated
 
       - name: Show the cluster's state
         if: failure()
