@@ -21,7 +21,7 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: nikolai-server
-      # With its token, unlike the other apps' here: Devi asks this cluster what runs.
+      # With its token, unlike the other apps' here: Devi reaches Argo CD with it.
       serviceAccountName: devi
       initContainers:
         # Moves its data out of Docker's volume, once: the first start copies `old-data` to `new-data`, and every later
@@ -85,7 +85,7 @@ spec:
               value: countdown-prod.tail7c722e.ts.net
             - name: COUNTDOWN_PROD_MQTT_PORT
               value: "1883"
-            # Each cluster's API, and through it Argo CD's. The host is the node's name, which the API's certificate has
+            # Each cluster's Argo CD, by way of the cluster's API. The host is the node's name, which the API's certificate has
             # too. Devi reads the files each time, so a Secret that comes later needs no restart.
             - name: COUNTDOWN_DEV_K3S_URL
               value: https://kubernetes.default.svc
