@@ -70,10 +70,10 @@ is the deploy. To roll back, revert it.
 
 ## Devi's access
 
-[Devi](https://github.com/nvor-labs/devi) lists what runs on both clusters, from Kubernetes' API, and restarts it through
-Argo CD, which it reaches by way of the same API. It can't read a Secret, change an app or sync one:
+[Devi](https://github.com/nvor-labs/devi) lists what Argo CD runs on both clusters and how it's doing, and restarts it. It
+asks Argo CD by way of Kubernetes' API, where it may do nothing else. It can't read a Secret, change an app or sync one:
 
-- `home/devi-access.yaml` and `prod/devi/`: the service account `devi`, which may only read pods and what runs them.
+- `home/devi-access.yaml` and `prod/devi/`: the service account `devi`.
 - `argocd/` and `prod/argocd/`: Argo CD's account `devi`, which may only read the apps and restart them, and the way to it.
 
 Its tokens don't expire. To make them, once Argo CD has applied the above, on a computer that has `bao` and is signed in
