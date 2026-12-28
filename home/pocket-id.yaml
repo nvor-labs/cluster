@@ -22,7 +22,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: pocket-id
-          image: ghcr.io/pocket-id/pocket-id:v3.4.0
+          image: ghcr.io/pocket-id/pocket-id:v3.5.0
           env:
             - name: APP_URL
               value: https://id.vorkinn.org
