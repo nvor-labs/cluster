@@ -31,11 +31,16 @@ spec:
               value: https://id.vorkinn.org
             - name: OIDC_CLIENT_ID
               value: e319f492-918e-4955-b597-f61f1eb845a8
-            # The phones to notify, and the latest notifications.
+            # The phones to notify, the latest notifications, and whether they are quiet while the dashboard is open.
             - name: INSTALLATIONS_FILE
               value: /data/installations.json
             - name: NOTIFICATIONS_FILE
               value: /data/notifications.json
+            - name: SETTINGS_FILE
+              value: /data/settings.json
+            # github-dashboard.yaml, which Devi asks whether it's open in a browser.
+            - name: GITHUB_DASHBOARD_URL
+              value: http://github-dashboard:8080
             # Below, where it publishes the answers to other apps' notifications.
             - name: NOTIFY_MQTT_HOST
               value: devi-mqtt
