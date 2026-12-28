@@ -2,7 +2,8 @@ name: CI
 
 # Checks on every pull request. Argo CD applies main to the cluster as soon as it changes (root.yaml syncs, prunes and
 # self-heals automatically), so these catch what would otherwise only fail there: YAML that doesn't parse, a manifest
-# the cluster's Kubernetes version rejects, or a workload that never becomes ready on k3s. None needs a secret.
+# the cluster's Kubernetes version rejects, or an image that doesn't exist. Whether an app then starts is for Argo CD
+# to show. None needs a secret.
 # All checks (all-checks.yml) lists this workflow by name, so renaming it means changing it there too.
 on:
   pull_request:
@@ -22,7 +23,7 @@ defaults:
 
 env:
   # The k3s release both jobs use: manifests are validated against its Kubernetes version (the tag up to the first
-  # dash) and applied to a cluster running this image. Keep it on the release the real clusters run.
+  # dash) and by its API server. Keep it on the release the real clusters run.
   K3S_IMAGE: rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
   KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
   # A commit of datreeio/CRDs-catalog, which has the schemas of kinds Kubernetes doesn't ship: Argo CD's Application.
@@ -112,14 +113,13 @@ jobs:
             END { for (wave in n) if (n[wave] > 3) print "wave " wave ":" names[wave] }' <<< "$waves")"
           exit "$failed"
 
-  # Applies a cluster's apps, and the folder or Helm chart each Application among them names, to a real, single-node
-  # k3s server and waits for every workload to roll out. The server runs in a container, which has to be privileged,
-  # and goes with the runner. Argo CD itself isn't installed, only its Application kind, so this does the
-  # Applications' work. Once for each cluster, on a runner of its host's architecture and under its node's name.
+  # Has a real k3s API server validate what Argo CD would apply to a cluster: its apps, and what the folder or Helm
+  # chart each Application among them names builds. Nothing is started: the server has no node (--disable-agent), and
+  # the apps' manifests only go through a dry run. Once for each cluster.
   k3s:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -127,68 +127,29 @@ jobs:
           # Dev, on the home server.
           - name: k3s
             apps: apps
-            node: nikolai-server
-            runner: ubuntu-latest
           # Production, on its Arm host.
           - name: k3s (production)
             apps: apps/prod
-            node: countdown-prod
-            runner: ubuntu-24.04-arm
     env:
       CLUSTER: k3s-${{ github.run_id }}-${{ github.run_attempt }}
       APPS: ${{ matrix.apps }}
-      NODE: ${{ matrix.node }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # The pull request merged into main, and main
-
-      # What only production has (prod/ and apps/prod/) changes nothing of dev's, so then the steps below are skipped
-      # for dev. It's a step and not a job of its own, which every other pull request would wait for.
-      - name: See whether the pull request changes this cluster
-        id: scope
-        run: |
-          changed=true
-          if [ "$APPS" = apps ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            others=$(git diff --name-only HEAD^1 HEAD -- ':!prod/' ':!apps/prod/')
-            if [ -z "$others" ]; then
-              changed=false
-              echo "::notice::Only production changes, so there is nothing to check for $NODE."
-            fi
-          fi
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       # kubectl is the one inside the container (`docker exec`), so it always matches the server; the repository is
-      # mounted there for it to read. The kubelet looks at each pod every 5 seconds, not every minute: a pod which
-      # started before a Secret it mounts was filled, as External Secrets' webhook may, sees it no sooner than that.
-      - name: Start k3s
-        if: steps.scope.outputs.changed == 'true'
+      # mounted there for it to read.
+      - name: Start k3s's API server
+        timeout-minutes: 2
         run: |
           docker run --detach --name "$CLUSTER" --privileged --tmpfs /run --tmpfs /var/run \
-            --hostname "$NODE" \
-            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable traefik --disable servicelb \
-            --kubelet-arg=sync-frequency=5s
-
-      # The add-ons are CoreDNS, the local-path provisioner and metrics-server. As on the real one, its own Traefik is
-      # off. Waiting for them means manifests can rely on them, such as a local-path volume. Until the
-      # API server is up and they exist, `kubectl wait` fails straight away, so this retries it.
-      - name: Wait for k3s and its bundled add-ons
-        if: steps.scope.outputs.changed == 'true'
-        timeout-minutes: 5
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          until
-            kubectl wait --for=condition=Ready node --all --timeout=10s &&
-              kubectl wait --for=condition=Available deployment --all --namespace kube-system --timeout=10s
-          do
-            sleep 5
-          done
+            --volume "$PWD:/repo:ro" "$K3S_IMAGE" server --disable-agent
+          until docker exec "$CLUSTER" kubectl get --raw /readyz; do sleep 1; done
 
       # As Argo CD does for root.yaml, or apps/prod.yaml for production: the manifests directly in the apps folder.
       # Those that name no namespace go into default.
       - name: Apply the cluster's apps
-        if: steps.scope.outputs.changed == 'true'
         run: |
           kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
           crds="https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/crds"
@@ -197,140 +158,68 @@ jobs:
           kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=60s
           kubectl apply --filename "/repo/$APPS/"
 
-      # The folders on the host that pods mount. Production's host has countdown's only, and the rest do no harm there.
-      - name: Make the host's folders
-        if: steps.scope.outputs.changed == 'true'
-        run: |
-          for folder in /opt/countdown-server/{data,wizard/data,bikes-map/data}; do
-            docker exec "$CLUSTER" mkdir -p "$folder"
-            docker exec "$CLUSTER" chown 10002:10002 "$folder"
-          done
-          docker exec "$CLUSTER" mkdir -p \
-            /opt/countdown-server/{victoria-logs,victoria-metrics,pocket-id}/data /srv/appdata/n8n/data
-          docker exec "$CLUSTER" chown 65532:65532 /opt/countdown-server/pocket-id/data
-          docker exec "$CLUSTER" mkdir -p /run/dbus /srv/backups/{pocket-id,timemachine} \
-            /srv/appdata/{homeassistant,continuwuity,pocket-id/data} /srv/{sites,releases} \
-            /srv/appdata/timemachine/samba-{lib,cache}
-          docker exec "$CLUSTER" chown 1000:1000 /srv/appdata/continuwuity /srv/backups/timemachine \
-            /srv/appdata/n8n/data
-          docker exec "$CLUSTER" chown 65532:65532 /srv/appdata/pocket-id/data
-          docker exec "$CLUSTER" mkdir -p /srv/appdata/{devi,devi-mqtt}/data
-          docker exec "$CLUSTER" chown 65534:65534 /srv/appdata/devi/data
-          docker exec "$CLUSTER" chown 1883:1883 /srv/appdata/devi-mqtt/data
-
-      # As Argo CD does for each Application with a chart: renders it and applies that, into its namespace. These go
-      # first, as the folders use kinds they install. Traefik is pointed at a certificate authority that doesn't exist:
-      # the real one would check production's names by calling the real server. External Secrets' webhook, which takes
-      # 20 seconds or more to be ready, isn't waited for: "Validate the ExternalSecrets" asks it once it is. Helm runs
-      # outside the repository, where a newer one takes the folder traefik/ for the chart of that name.
-      - name: Apply each Application's Helm chart
-        if: steps.scope.outputs.changed == 'true'
+      # As Argo CD does: renders an Application's chart with Helm, or builds its folder with Kustomize. One whose folder
+      # is in another repository is left out, and so is production's folder of Applications, whose job is the other one.
+      # Each goes in a file under the namespace it's for. Helm runs outside the repository, where a newer one takes the
+      # folder traefik/ for the chart of that name.
+      - name: Build each Application
         working-directory: ${{ runner.temp }}
         run: |
-          kubectl() { docker exec --interactive "$CLUSTER" kubectl "$@"; }
-          kubectl get applications --namespace argocd --output json < /dev/null |
-            jq --compact-output '.items[] | select(.spec.source.chart)' |
+          docker exec "$CLUSTER" kubectl get applications --namespace argocd --output json |
+            jq --compact-output '.items[] | select(.spec.source.path != "apps/prod")
+              | select(.spec.source.chart or (.spec.source.repoURL | endswith("/cluster.git")))' |
             while read -r app; do
               field() { jq --raw-output "$1" <<< "$app"; }
               namespace=$(field .spec.destination.namespace)
-              kubectl create namespace "$namespace" < /dev/null
-              field '.spec.source.chart as $chart | .spec.source.helm.valuesObject // {}
-                | if .certificatesResolvers
-                  then .certificatesResolvers[].acme.caServer = "https://acme.invalid/directory" else . end
-                | if $chart == "external-secrets" then .webhook.failurePolicy = "Ignore" else . end' \
-                > "$RUNNER_TEMP/values.json"
-              release=$(field '.spec.source.helm.releaseName // .metadata.name')
-              helm template "$release" "$(field .spec.source.chart)" --include-crds \
-                --repo "$(field .spec.source.repoURL)" --version "$(field .spec.source.targetRevision)" \
-                --namespace "$namespace" --values "$RUNNER_TEMP/values.json" |
-                kubectl apply --server-side --namespace "$namespace" --filename -
+              built="built/$namespace/$(field .metadata.name).yaml"
+              mkdir -p "built/$namespace"
+              if [ "$(field .spec.source.chart)" = null ]; then
+                kubectl kustomize "$GITHUB_WORKSPACE/$(field .spec.source.path)" > "$built"
+              else
+                field '.spec.source.helm.valuesObject // {}' > values.json
+                helm template "$(field '.spec.source.helm.releaseName // .metadata.name')" \
+                  "$(field .spec.source.chart)" --include-crds \
+                  --repo "$(field .spec.source.repoURL)" --version "$(field .spec.source.targetRevision)" \
+                  --namespace "$namespace" --values values.json > "$built"
+              fi
             done
 
-      # As Argo CD does for each Application with a folder: builds it with Kustomize and applies that, into its
-      # namespace (made if it's missing). Like Argo CD, it tries again if a chart's webhook isn't answering yet. The
-      # Application's own patches aren't applied, so what one turns off is started here all the same. One whose folder
-      # is in another repository is left out, and so is production's folder of Applications, whose job is the other one.
-      - name: Apply each Application's folder
-        if: steps.scope.outputs.changed == 'true'
-        timeout-minutes: 3
+      # kubectl rejects unknown and duplicated fields, and the server whatever it wouldn't accept for real. The kinds
+      # the charts install, and the namespaces, are made for real, as the rest is checked against them.
+      - name: Dry run what they build
+        working-directory: ${{ runner.temp }}/built
         run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl get applications --namespace argocd --output json |
-            jq --raw-output '.items[].spec | select(.source.repoURL | endswith("/cluster.git"))
-              | select(.source.path != "apps/prod")
-              | "\(.source.path) \(.destination.namespace)"' |
-            while read -r path namespace; do
-              kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
-              until kubectl apply --namespace "$namespace" --kustomize "/repo/$path"; do sleep 5; done
-            done
+          kubectl() { docker exec --interactive "$CLUSTER" kubectl "$@"; }
+          yq 'select(.kind == "CustomResourceDefinition")' */*.yaml |
+            kubectl apply --server-side --filename -
+          kubectl wait --for=condition=Established crd --all --timeout=60s < /dev/null
+          printf '{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "%s"}}\n' * |
+            kubectl apply --server-side --filename -
+          failed=0
+          for built in */*.yaml; do
+            echo "::group::$built"
+            result=0
+            kubectl apply --server-side --dry-run=server --namespace "${built%%/*}" --filename - < "$built" || result=1
+            echo "::endgroup::"
+            if [ "$result" = 1 ]; then
+              echo "::error::The server rejects something in $built: see its group above"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
-      # This cluster can't log in to OpenBao, so this makes the Secrets External Secrets would, all with one throwaway
-      # value. It's a valid Fernet key, as countdown-server needs one. The GitHub dashboard stops at a key or a bot
-      # token of the wrong form, but does without them, so it gets none. Nor does Devi get the client ID of its GitHub
-      # App, without which it doesn't read the App's key, or Firebase's key.
-      - name: Create the Secrets the apps need
-        if: steps.scope.outputs.changed == 'true'
+      # Also after a failed dry run, so one run reports both. It only looks each up in its registry, as the runner,
+      # which has no login: neither do the clusters.
+      - name: Check that the images exist
+        if: success() || failure()
+        working-directory: ${{ runner.temp }}/built
         run: |
-          docker exec "$CLUSTER" kubectl get externalsecrets --all-namespaces --output json |
-            jq '.items[] |= (.metadata.name as $name | {
-                apiVersion: "v1", kind: "Secret",
-                metadata: {name: .metadata.name, namespace: .metadata.namespace},
-                stringData: (.spec.data | map({(.secretKey): "Y2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2ktY2k="}) | add
-                  | del(.GITHUB_APP_ID, .GITHUB_APP_PRIVATE_KEY, .TELEGRAM_BOT_TOKEN, .TELEGRAM_CHAT_ID)
-                  | if $name == "devi" then del(.GITHUB_APP_CLIENT_ID, .FCM_SERVICE_ACCOUNT_BASE64) else . end)
-              })' |
-            docker exec --interactive "$CLUSTER" kubectl apply --filename -
+          yq --no-doc 'select(.kind != "CustomResourceDefinition") | ..
+            | select(tag == "!!map" and has("image")) | .image | select(tag == "!!str")' */*.yaml | sort --unique |
+            xargs --max-procs=8 --replace sh -c '
+              docker buildx imagetools inspect "$1" > /dev/null && echo "$1" ||
+                { echo "::error::$1 cannot be pulled"; exit 1; }' _ {}
 
-      # Matrix looks its login up as it starts, and stops if it can't. The real one is Pocket ID on the home server,
-      # which this shouldn't depend on: with that down, every pull request here would wait for minutes, the fix's too.
-      - name: Give Matrix a login that isn't on the home server
-        if: steps.scope.outputs.changed == 'true' && matrix.apps == 'apps'
-        run: |
-          docker exec "$CLUSTER" kubectl set env deployment/matrix --namespace home \
-            CONTINUWUITY_OAUTH__OIDC__DISCOVERY_URL=https://accounts.google.com
-
-      # CoreDNS doesn't start with a configuration it can't read, and then no pod can look up a name. It was running
-      # before dns/ was applied, so this has it start again with that, and the next step waits for it.
-      - name: Restart CoreDNS with the settings in dns/
-        if: steps.scope.outputs.changed == 'true' && matrix.apps == 'apps'
-        run: docker exec "$CLUSTER" kubectl rollout restart deployment/coredns --namespace kube-system
-
-      - name: Wait for every workload to roll out
-        if: steps.scope.outputs.changed == 'true'
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl get deployments,statefulsets,daemonsets --all-namespaces \
-            --output jsonpath='{range .items[*]}{.kind}/{.metadata.name} {.metadata.namespace}{"\n"}{end}' |
-            {
-              failed=0
-              while read -r workload namespace; do
-                kubectl rollout status "$workload" --namespace "$namespace" --timeout=420s || failed=1
-              done
-              exit "$failed"
-            }
-
-      # Changes nothing: the server only has External Secrets' webhook look at each, which rejects one that's wrong.
-      - name: Validate the ExternalSecrets
-        if: steps.scope.outputs.changed == 'true'
-        run: |
-          docker exec "$CLUSTER" kubectl annotate externalsecrets,secretstores --all --all-namespaces \
-            --dry-run=server ci=validated
-
-      - name: Show the cluster's state
+      - name: Show the server's log
         if: failure()
-        run: |
-          kubectl() { docker exec "$CLUSTER" kubectl "$@"; }
-          kubectl get all --all-namespaces --output wide || true
-          kubectl describe pods --all-namespaces || true
-          kubectl get events --all-namespaces --sort-by=.lastTimestamp || true
-          # The logs of each pod that isn't ready, from its last run where it keeps restarting.
-          kubectl get pods --all-namespaces --output json |
-            jq --raw-output '.items[] | select(.status.phase != "Succeeded")
-              | select(any(.status.conditions[]?; .type == "Ready" and .status != "True"))
-              | "\(.metadata.namespace) \(.metadata.name)"' |
-            while read -r namespace pod; do
-              echo "=== $namespace/$pod"
-              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 || true
-              kubectl logs --namespace "$namespace" "$pod" --all-containers --tail=50 --previous || true
-            done
-          docker logs --tail 200 "$CLUSTER" || true
+        run: docker logs --tail 200 "$CLUSTER"
