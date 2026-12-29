@@ -207,18 +207,11 @@ spec:
               value: redis://redis:6379/0
             - name: BROKER_INTERNAL_URL
               value: http://countdown-server:5001
-            # It tells Devi how it is over Mosquitto, as the providers do (kustomization.yaml).
-            - name: MQTT_HOST
-              value: mosquitto
           envFrom:
             - secretRef:
                 name: redis
             - secretRef:
                 name: internal
-            # MQTT_PASSWORD. Optional, so that it still starts while there is none.
-            - secretRef:
-                name: mqtt-providers
-                optional: true
           securityContext:
             allowPrivilegeEscalation: false
           resources:
