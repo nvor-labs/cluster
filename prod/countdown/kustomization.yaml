@@ -14,11 +14,11 @@ images:
     newTag: v3.167.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes
-    newTag: v2.105.0
+    newTag: v2.106.0
   - name: ghcr.io/nvor-labs/countdown-providers
-    newTag: v2.105.0
+    newTag: v2.106.0
   - name: ghcr.io/nvor-labs/countdown-renderer
-    newTag: v2.105.0
+    newTag: v2.106.0
 
 # Only for `replacements` below to read: it isn't applied.
 configMapGenerator:
