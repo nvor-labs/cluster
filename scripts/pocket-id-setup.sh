@@ -34,8 +34,9 @@ set -euo pipefail
 
 # Pocket ID's own API always has this ID (BuiltInAPIID in its source).
 readonly OWN_API=00000000-0000-0000-0000-000000000000
-# What the server's client may do there: make and delete clients, let them use an API, and read users.
-readonly OWN_API_PERMISSIONS='["clients:write", "apis:write", "users:read"]'
+# What the server's client may do there: make and delete clients, see and replace their secrets, find an API and let them
+# use it, and read users. A write permission doesn't include reading.
+readonly OWN_API_PERMISSIONS='["clients:read", "clients:write", "apis:read", "apis:write", "users:read"]'
 readonly NAMESPACE=countdown
 
 usage() {
