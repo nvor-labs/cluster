@@ -7,6 +7,13 @@ kind: Kustomization
 resources:
   - ../../countdown
 
+# The tokens between the pods (countdown/oauth) are off here for now: oauth-off takes them out of the pods again, so
+# production's run as they did. They go on once the server that takes tokens runs here and this Pocket ID has the
+# clients (scripts/pocket-id-setup.sh): name `oauth`, which has production's settings, in the place of `oauth-off`
+# below, and delete the folder oauth-off.
+components:
+  - oauth-off
+
 # The releases that run here: one version for each repository's images. Promoting a release moves them.
 images:
   # countdown-server's

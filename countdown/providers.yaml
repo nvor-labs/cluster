@@ -1,7 +1,8 @@
 # Countdown's providers, one per API: each fetches what the server's subscriptions in Redis ask for and writes it back
 # there. What they all share (Redis, the hardening, the memory limit) is patched in by kustomization.yaml. Those with
 # the Secret `internal` ask the server's internal API for the accounts only it has, and get a minute to finish a batch
-# when they're stopped.
+# when they're stopped. oauth/ gives each of those a token from Pocket ID to ask with, and the Secret is what it falls
+# back on.
 # TfL's departures.
 apiVersion: apps/v1
 kind: Deployment

@@ -47,3 +47,6 @@ spec:
         - podSelector: {}
 # The cluster's log collector (logs/) needs no rule: it is on the node's own network, and a NetworkPolicy doesn't hold
 # back the node a pod runs on.
+#
+# Nor do the pods that get a token from Pocket ID (oauth/). They ask it at its public address, so through Traefik, which
+# the first rule lets in to it, and nothing here holds back what a pod sends. Pocket ID's own port stays closed to them.

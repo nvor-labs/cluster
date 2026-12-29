@@ -16,6 +16,11 @@ resources:
   - victoria.yaml
   - wizard.yaml
 
+# Tokens from Pocket ID between the pods, in the place of the secret they share: oauth/ has all of it, with dev's
+# settings. Production has its own, which it switches on by itself (prod/countdown).
+components:
+  - oauth
+
 # The releases that run: one version for each repository's images.
 images:
   # countdown-server's

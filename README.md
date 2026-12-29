@@ -19,6 +19,8 @@ The home server's Argo CD deploys to both. It applies `main` as soon as it chang
 
 - `traefik/`: what Traefik, the way in to all of it, needs besides its chart (`apps/traefik.yaml`).
 - `prod/`: production's cluster, below.
+- `scripts/`: what is run by hand, not deployed: the setup of Pocket ID for the
+  [tokens between the pods](#tokens-between-the-pods).
 
 ## Production
 
@@ -101,6 +103,34 @@ sudo k3s kubectl -n countdown exec deploy/pocket-id-backup -- backup
 
 To restore one: set the `pocket-id` Deployment's `replicas` to 0 here, empty `/opt/countdown-server/pocket-id/data`,
 extract the archive's `pocket-id` folder into it, make it `65532:65532`'s, and set `replicas` back to 1. The encryption key isn't in the archive: that's in OpenBao.
+
+## Tokens between the pods
+
+Countdown's pods that call one another are moving from a secret they all share to tokens from their cluster's Pocket
+ID. The five providers that ask the server's internal API, the bikes map's provider and the server each run as a
+ServiceAccount of their own, and the kubelet gives each a token for it, made out to Pocket ID. Pocket ID takes that
+token as proof of which of its clients the pod is, and gives it a token of its own for an hour. So there is no secret
+to keep: a pod is who the cluster says it is.
+
+- `countdown/oauth/`: all of it, with dev's settings. `countdown/kustomization.yaml` names it.
+- `prod/countdown/oauth/`: production's settings, which are dev's at its own addresses. Nothing applies them yet:
+  `prod/countdown/kustomization.yaml` names `oauth-off`, which takes it all out of production's pods again, and says
+  how to switch it on.
+- `scripts/pocket-id-setup.sh`: makes the clients in an environment's Pocket ID, and the APIs their tokens are for.
+  It is run by hand, before that environment is switched on, and is safe to run again:
+
+  ```bash
+  POCKET_ID_API_KEY=... scripts/pocket-id-setup.sh prod scripts/jwks/prod.json
+  ```
+
+  The key is an API key of an admin of that Pocket ID: the script's first lines say which scopes it needs. With
+  `--dry-run` it needs no key and sends nothing, and prints the calls it would make.
+- `scripts/jwks/`: the public keys each cluster signs its ServiceAccounts' tokens with, which the script gives to
+  Pocket ID, as only a ServiceAccount may ask the cluster for them. `prod.json` is production's. Dev's isn't here
+  yet: `sudo k3s kubectl get --raw /openid/v1/jwks` on the home server prints it, and it goes in `dev.json`. If a
+  cluster's key ever changes, put the new one in its file and run the script again.
+
+Until the server takes tokens only, each pod keeps its old secret and falls back on it.
 
 ## Secrets
 
