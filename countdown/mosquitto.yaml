@@ -43,8 +43,8 @@ spec:
           # - Port 1883 is for the cluster, 1884 for Devi over the tailnet: it's 1883 of the host's Tailscale address,
           #   which nothing off the tailnet can reach. Each takes 32 connections at most, so neither can use up the
           #   other's.
-          # - Each user may do its own part: countdown-server writes the touchscreens' states and update channels, which
-          #   devi reads. devi asks for another channel on `.../set`, which countdown-server reads.
+          # - Each user may do its one thing: countdown-server writes the touchscreens' states and update channels, and
+          #   devi reads them.
           # - Every change is saved as it comes, so a power cut can't bring back a touchscreen that was removed.
           # - max_packet_size is above the longest message countdown-server sends.
           # - Its files are where Ubuntu's own package has them, not in the image's /mosquitto: the host's AppArmor
@@ -68,12 +68,10 @@ spec:
               user countdown-server
               topic write v1/devices/+/status
               topic write v1/devices/+/update-channel
-              topic read v1/devices/+/update-channel/set
 
               user devi
               topic read v1/devices/+/status
               topic read v1/devices/+/update-channel
-              topic write v1/devices/+/update-channel/set
               EOF
               cat > mosquitto.conf <<EOF
               listener 1883 0.0.0.0

@@ -50,6 +50,10 @@ spec:
               value: countdown-prod.tail7c722e.ts.net
             - name: COUNTDOWN_PROD_MQTT_PORT
               value: "1883"
+            # Production's countdown-server, which keeps every touchscreen's update channel. It takes the password Devi
+            # has for its broker as a token.
+            - name: COUNTDOWN_API_URL
+              value: https://api.countdown.run
             # The Argo CD which deploys to both clusters, by way of this cluster's API. The host is the node's name,
             # which the API's certificate has too. Devi reads the files each time, so a Secret that comes later needs
             # no restart.
