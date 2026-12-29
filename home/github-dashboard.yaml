@@ -25,6 +25,9 @@ spec:
           env:
             - name: PUBLIC_URL
               value: https://github.vorkinn.org
+            # Devi's broker (devi.yaml), where it publishes whether it's open in a browser.
+            - name: MQTT_URL
+              value: mqtt://devi-mqtt:1883
           envFrom:
             - secretRef:
                 name: github-dashboard
