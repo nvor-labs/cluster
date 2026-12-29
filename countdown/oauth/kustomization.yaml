@@ -1,0 +1,210 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Tokens between the pods, in the place of the secret they all share (the Secret `internal`). The five providers that
+# ask the server's internal API, the bikes map's provider and the server itself each get a ServiceAccount of their own
+# (service-accounts.yaml), and a token for it, made out to Pocket ID, which the kubelet writes to
+# /var/run/secrets/tokens/pocket-id and renews. Pocket ID knows each of them as a client that proves who it is with that
+# token, and gives it one of its own for an hour: a provider one for the server's internal API, where each may only call
+# its own routes, and the server one for Pocket ID's API, to make each screen's client with.
+#
+# Pocket ID is asked at its public address, through Traefik, as Tinyauth and the server already do.
+# scripts/pocket-id-setup.sh makes the clients and what they may use there.
+#
+# Everything about it is here, and the settings are dev's: production's are in prod/countdown/oauth. Each pod keeps its
+# old secret to fall back on, until the server takes tokens only.
+resources:
+  - service-accounts.yaml
+
+patches:
+  # Who each provider is: its ServiceAccount, and its client in Pocket ID.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: provider-glow
+      spec:
+        template:
+          spec:
+            serviceAccountName: provider-glow
+            containers:
+              - name: countdown
+                env:
+                  - name: OAUTH_CLIENT_ID
+                    value: countdown-provider-glow
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: provider-nrk
+      spec:
+        template:
+          spec:
+            serviceAccountName: provider-nrk
+            containers:
+              - name: countdown
+                env:
+                  - name: OAUTH_CLIENT_ID
+                    value: countdown-provider-nrk
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: provider-developer
+      spec:
+        template:
+          spec:
+            serviceAccountName: provider-developer
+            containers:
+              - name: countdown
+                env:
+                  - name: OAUTH_CLIENT_ID
+                    value: countdown-provider-developer
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: provider-parcel
+      spec:
+        template:
+          spec:
+            serviceAccountName: provider-parcel
+            containers:
+              - name: countdown
+                env:
+                  - name: OAUTH_CLIENT_ID
+                    value: countdown-provider-parcel
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: provider-music
+      spec:
+        template:
+          spec:
+            serviceAccountName: provider-music
+            containers:
+              - name: countdown
+                env:
+                  - name: OAUTH_CLIENT_ID
+                    value: countdown-provider-music
+
+  # What the five share: where the token for Pocket ID is, where to trade it, and what the token they get is for.
+  - target:
+      kind: Deployment
+      name: provider-(glow|nrk|developer|parcel|music)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            containers:
+              - name: countdown
+                env:
+                  - name: OAUTH_TOKEN_URL
+                    value: https://id.countdown.build/api/oidc/token
+                  - name: OAUTH_AUDIENCE
+                    value: https://internal.countdown.build
+                  - name: OAUTH_SA_TOKEN_PATH
+                    value: /var/run/secrets/tokens/pocket-id
+                volumeMounts:
+                  - name: pocket-id-token
+                    mountPath: /var/run/secrets/tokens
+                    readOnly: true
+            volumes:
+              - name: pocket-id-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://id.countdown.build
+                        expirationSeconds: 3600
+                        path: pocket-id
+
+  # The bikes map's provider, the same way.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: bikes-map-provider
+      spec:
+        template:
+          spec:
+            serviceAccountName: bikes-map-provider
+            containers:
+              - name: bikes-map-provider
+                env:
+                  - name: OAUTH_TOKEN_URL
+                    value: https://id.countdown.build/api/oidc/token
+                  - name: OAUTH_CLIENT_ID
+                    value: countdown-provider-bikes-map
+                  - name: OAUTH_AUDIENCE
+                    value: https://internal.countdown.build
+                  - name: OAUTH_SA_TOKEN_PATH
+                    value: /var/run/secrets/tokens/pocket-id
+                volumeMounts:
+                  - name: pocket-id-token
+                    mountPath: /var/run/secrets/tokens
+                    readOnly: true
+            volumes:
+              - name: pocket-id-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://id.countdown.build
+                        expirationSeconds: 3600
+                        path: pocket-id
+
+  # The server. Whose tokens it takes (the issuer and its keys) and what each must be for: a screen's for its API, a
+  # provider's for the internal API, and there only from the client that provider is. The old secrets still work beside
+  # them (ALLOW_LEGACY_AUTH), until nothing uses one. The last three are for its own token, for Pocket ID's API.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: countdown-server
+      spec:
+        template:
+          spec:
+            serviceAccountName: countdown-server
+            containers:
+              - name: countdown-server
+                env:
+                  - name: OAUTH_ISSUER
+                    value: https://id.countdown.build
+                  - name: OAUTH_JWKS_URL
+                    value: https://id.countdown.build/.well-known/jwks.json
+                  - name: OAUTH_DEVICE_AUDIENCE
+                    value: https://api.countdown.build
+                  - name: OAUTH_INTERNAL_AUDIENCE
+                    value: https://internal.countdown.build
+                  - name: OAUTH_PROVIDER_CLIENTS
+                    value: >-
+                      {"bikes-map": "countdown-provider-bikes-map",
+                      "developer": "countdown-provider-developer",
+                      "glow": "countdown-provider-glow",
+                      "music": "countdown-provider-music",
+                      "nrk": "countdown-provider-nrk",
+                      "parcel": "countdown-provider-parcel"}
+                  - name: ALLOW_LEGACY_AUTH
+                    value: "true"
+                  - name: OAUTH_TOKEN_URL
+                    value: https://id.countdown.build/api/oidc/token
+                  - name: OAUTH_CLIENT_ID
+                    value: countdown-server
+                  - name: OAUTH_SA_TOKEN_PATH
+                    value: /var/run/secrets/tokens/pocket-id
+                volumeMounts:
+                  - name: pocket-id-token
+                    mountPath: /var/run/secrets/tokens
+                    readOnly: true
+            volumes:
+              - name: pocket-id-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://id.countdown.build
+                        expirationSeconds: 3600
+                        path: pocket-id

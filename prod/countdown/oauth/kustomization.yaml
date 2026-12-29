@@ -1,0 +1,91 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Production's settings for the tokens between the pods: dev's (countdown/oauth), at production's addresses. Who each
+# pod is, and where its token for Pocket ID is, are the same on both.
+#
+# Nothing applies this yet: ../kustomization.yaml names oauth-off, and says when this takes its place.
+patches:
+  # The five providers that ask the server's internal API.
+  - target:
+      kind: Deployment
+      name: provider-(glow|nrk|developer|parcel|music)
+    patch: |
+      apiVersion: apps/v1
+      kind: Any
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            containers:
+              - name: countdown
+                env:
+                  - name: OAUTH_TOKEN_URL
+                    value: https://id.countdown.run/api/oidc/token
+                  - name: OAUTH_AUDIENCE
+                    value: https://internal.countdown.run
+            volumes:
+              - name: pocket-id-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://id.countdown.run
+                        expirationSeconds: 3600
+                        path: pocket-id
+
+  # The bikes map's provider.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: bikes-map-provider
+      spec:
+        template:
+          spec:
+            containers:
+              - name: bikes-map-provider
+                env:
+                  - name: OAUTH_TOKEN_URL
+                    value: https://id.countdown.run/api/oidc/token
+                  - name: OAUTH_AUDIENCE
+                    value: https://internal.countdown.run
+            volumes:
+              - name: pocket-id-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://id.countdown.run
+                        expirationSeconds: 3600
+                        path: pocket-id
+
+  # The server.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: countdown-server
+      spec:
+        template:
+          spec:
+            containers:
+              - name: countdown-server
+                env:
+                  - name: OAUTH_ISSUER
+                    value: https://id.countdown.run
+                  - name: OAUTH_JWKS_URL
+                    value: https://id.countdown.run/.well-known/jwks.json
+                  - name: OAUTH_DEVICE_AUDIENCE
+                    value: https://api.countdown.run
+                  - name: OAUTH_INTERNAL_AUDIENCE
+                    value: https://internal.countdown.run
+                  - name: OAUTH_TOKEN_URL
+                    value: https://id.countdown.run/api/oidc/token
+            volumes:
+              - name: pocket-id-token
+                projected:
+                  sources:
+                    - serviceAccountToken:
+                        audience: https://id.countdown.run
+                        expirationSeconds: 3600
+                        path: pocket-id

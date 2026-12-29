@@ -1,5 +1,6 @@
 # countdown-server: the settings site and the screens' API. Its database is a SQLite file which only one server may have
-# open, so there is one replica, and an update stops the old pod before it starts the new one.
+# open, so there is one replica, and an update stops the old pod before it starts the new one. The tokens from Pocket ID
+# that it takes, and the one it asks Pocket ID's API with, are set in oauth/, as is the bikes map provider's below.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
