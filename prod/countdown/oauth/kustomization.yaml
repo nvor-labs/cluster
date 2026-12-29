@@ -81,6 +81,10 @@ patches:
                     value: https://internal.countdown.run
                   - name: OAUTH_TOKEN_URL
                     value: https://id.countdown.run/api/oidc/token
+                  # Devi's client (home/devi.yaml), which asks for the touchscreens' update channels. Devi runs on
+                  # dev's cluster and asks production only, so dev's server has no such setting.
+                  - name: OAUTH_DEVI_CLIENT_ID
+                    value: devi
             volumes:
               - name: pocket-id-token
                 projected:
