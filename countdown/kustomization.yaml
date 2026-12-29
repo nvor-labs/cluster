@@ -64,8 +64,8 @@ patches:
         template:
           spec:
             enableServiceLinks: false
-  # The providers and the renderers only talk to Redis and the network, so they get a read-only filesystem (but for a
-  # /tmp in memory) and no privileges.
+  # The providers and the renderers keep nothing on disk (they talk to Redis, the network and, the providers, to
+  # Mosquitto), so they get a read-only filesystem (but for a /tmp in memory) and no privileges.
   - target:
       labelSelector: part in (provider, renderer)
     patch: |
@@ -100,7 +100,9 @@ patches:
               - name: tmp
                 emptyDir:
                   medium: Memory
-  # The memory limit is well above what any provider uses. The hostname is what their logs name as the device.
+  # The memory limit is well above what any provider uses. The hostname is what their logs name as the device. Each
+  # tells Devi how it is over Mosquitto, as the user `providers`. The password is optional here, so that a provider
+  # still starts while the Secret lacks it.
   - target:
       labelSelector: part=provider
     patch: |
@@ -117,8 +119,38 @@ patches:
             hostname: countdown-providers
             containers:
               - name: countdown
+                env:
+                  - name: MQTT_HOST
+                    value: mosquitto
+                  - name: MQTT_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: mosquitto
+                        key: MQTT_PROVIDERS_PASSWORD
+                        optional: true
                 resources:
                   requests:
                     memory: 96Mi
                   limits:
                     memory: 256Mi
+  # The bikes map's provider, which is countdown-server's image and not one of the providers above, tells Devi how it is
+  # the same way.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: bikes-map-provider
+      spec:
+        template:
+          spec:
+            containers:
+              - name: bikes-map-provider
+                env:
+                  - name: MQTT_HOST
+                    value: mosquitto
+                  - name: MQTT_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: mosquitto
+                        key: MQTT_PROVIDERS_PASSWORD
+                        optional: true
