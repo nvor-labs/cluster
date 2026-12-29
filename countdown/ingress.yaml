@@ -165,7 +165,8 @@ spec:
                 port:
                   number: 5000
 ---
-# The screens' API, which takes each screen's own secret. Nothing else is served at api.countdown.build.
+# The screens' API, which takes each screen's own secret, and Devi's one call. Nothing else is served at
+# api.countdown.build.
 # auth.countdown.build is its old name, for the boards that were flashed with it, and sends the rest to the settings
 # site. Remove it once no board calls it.
 apiVersion: networking.k8s.io/v1
@@ -235,6 +236,14 @@ spec:
                 port:
                   number: 5000
           - path: /api/status/
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: countdown-server
+                port:
+                  number: 5000
+          # Devi moves a touchscreen to another update channel here, with its own token.
+          - path: /api/admin/devices/
             pathType: ImplementationSpecific
             backend:
               service:
