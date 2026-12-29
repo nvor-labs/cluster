@@ -126,9 +126,9 @@ to keep: a pod is who the cluster says it is.
   The key is an API key of an admin of that Pocket ID: the script's first lines say which scopes it needs. With
   `--dry-run` it needs no key and sends nothing, and prints the calls it would make.
 - `scripts/jwks/`: the public keys each cluster signs its ServiceAccounts' tokens with, which the script gives to
-  Pocket ID, as only a ServiceAccount may ask the cluster for them. `prod.json` is production's. Dev's isn't here
-  yet: `sudo k3s kubectl get --raw /openid/v1/jwks` on the home server prints it, and it goes in `dev.json`. If a
-  cluster's key ever changes, put the new one in its file and run the script again.
+  Pocket ID, as only a ServiceAccount may ask the cluster for them. `dev.json` is dev's and `prod.json` production's:
+  `sudo k3s kubectl get --raw /openid/v1/jwks` on a cluster's host prints its own. If a cluster's key ever changes,
+  put the new one in its file and run the script again.
 
 Until the server takes tokens only, each pod keeps its old secret and falls back on it.
 

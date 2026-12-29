@@ -19,9 +19,9 @@
 #
 # The JWKS file has the public keys the cluster signs its ServiceAccounts' tokens with, as the cluster gives them:
 #   sudo k3s kubectl get --raw /openid/v1/jwks
-# Production's is scripts/jwks/prod.json. Dev's isn't in this repository yet: it goes in scripts/jwks/dev.json.
+# Dev's is scripts/jwks/dev.json, and production's scripts/jwks/prod.json.
 #
-# --issuer is who the cluster says signed those tokens, where it isn't k3s's own default:
+# --issuer is who the cluster says signed those tokens, where it isn't k3s's own default, which both clusters have:
 #   sudo k3s kubectl get --raw /.well-known/openid-configuration
 #
 # --dry-run sends nothing and needs no key: it prints each call the script can make, and when it makes it.
