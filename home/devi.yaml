@@ -50,10 +50,20 @@ spec:
               value: countdown-prod.tail7c722e.ts.net
             - name: COUNTDOWN_PROD_MQTT_PORT
               value: "1883"
-            # Production's countdown-server, which keeps every touchscreen's update channel. It takes the password Devi
-            # has for its broker as a token.
+            # Production's countdown-server, which keeps every touchscreen's update channel. Devi asks it with a token
+            # from production's Pocket ID, which gives it one for the token of its own ServiceAccount, in the volume
+            # pocket-id-token below. So Devi has no secret for it. With these set it asks with such a token only: the
+            # password it has for the broker, which the server took as a token before, is no longer tried.
             - name: COUNTDOWN_API_URL
               value: https://api.countdown.run
+            - name: COUNTDOWN_OAUTH_TOKEN_URL
+              value: https://id.countdown.run/api/oidc/token
+            - name: COUNTDOWN_OAUTH_CLIENT_ID
+              value: devi
+            - name: COUNTDOWN_OAUTH_AUDIENCE
+              value: https://api.countdown.run
+            - name: COUNTDOWN_OAUTH_SA_TOKEN_PATH
+              value: /var/run/secrets/tokens/pocket-id
             # The Argo CD which deploys to both clusters, by way of this cluster's API. The host is the node's name,
             # which the API's certificate has too. Devi reads the files each time, so a Secret that comes later needs
             # no restart.
@@ -102,6 +112,9 @@ spec:
             - name: argocd
               mountPath: /etc/devi/argocd
               readOnly: true
+            - name: pocket-id-token
+              mountPath: /var/run/secrets/tokens
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -115,6 +128,17 @@ spec:
           secret:
             secretName: devi-argocd
             optional: true
+        # Who Devi is to production's Pocket ID: a token of its ServiceAccount made out to that and nothing else, which
+        # the kubelet renews. Production's Pocket ID has this cluster's public key for Devi's client, and takes the
+        # token as proof that it is Devi (scripts/pocket-id-setup.sh). The token Devi reaches Argo CD with is another,
+        # for this cluster's API alone.
+        - name: pocket-id-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: https://id.countdown.run
+                  expirationSeconds: 3600
+                  path: pocket-id
         - name: tmp
           emptyDir: {}
 ---

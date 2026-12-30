@@ -131,6 +131,34 @@ to keep: a pod is who the cluster says it is.
 
 Until the server takes tokens only, each pod keeps its old secret and falls back on it.
 
+### Devi
+
+[Devi](https://github.com/nvor-labs/devi) asks production's server for the touchscreens' update channels, and runs on
+the home server's cluster, which is dev's. It gets its token the same way, across the two clusters. Its pod has a
+token of its ServiceAccount (`system:serviceaccount:home:devi`) made out to production's Pocket ID, and that Pocket ID
+has the home cluster's public key for Devi's client, `devi`. So Devi has no secret for this, and nothing in OpenBao.
+
+Production's Pocket ID trusts the home cluster's key for that one client and that one ServiceAccount. Nothing else the
+home cluster signs gets a token there: each client's tokens are checked against the keys given for it alone.
+
+The script makes Devi's client only for production, and only when it is given the home cluster's keys:
+
+```bash
+POCKET_ID_API_KEY=... scripts/pocket-id-setup.sh --devi-jwks scripts/jwks/dev.json prod scripts/jwks/prod.json
+```
+
+If the home cluster's signing key ever changes, Devi's client needs the new one: put it in `scripts/jwks/dev.json` and
+run that again. Until then production's Pocket ID turns Devi down.
+
+With its settings for this (`COUNTDOWN_OAUTH_*` in `home/devi.yaml`), Devi asks with such a token only. It doesn't fall
+back on the password it used before, so everything else has to be there first, in this order:
+
+1. Production's server runs a release that takes tokens, and production is switched to `oauth`
+   (`prod/countdown/kustomization.yaml`), which also tells the server which client is Devi's.
+2. The script has been run against production's Pocket ID with `--devi-jwks`.
+3. Devi's release that asks with tokens is deployed.
+4. Devi gets the settings.
+
 ## Secrets
 
 This repository is public, so no secret goes in it. They're in OpenBao
