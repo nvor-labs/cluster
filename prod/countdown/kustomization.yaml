@@ -18,7 +18,7 @@ components:
 images:
   # countdown-server's
   - name: ghcr.io/nvor-labs/countdown-server
-    newTag: v3.171.0
+    newTag: v3.172.0
   # countdown's
   - name: ghcr.io/nvor-labs/countdown-provider-bikes
     newTag: v2.109.0
