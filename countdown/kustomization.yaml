@@ -17,7 +17,7 @@ resources:
   - wizard.yaml
 
 # Tokens from Pocket ID between the pods, in the place of the secret they share: oauth/ has all of it, with dev's
-# settings. Production has its own, which it switches on by itself (prod/countdown).
+# settings. Production has its own (prod/countdown/oauth).
 components:
   - oauth
 

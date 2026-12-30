@@ -91,12 +91,10 @@ jobs:
             <(grep -oE 'secretKey: [A-Z0-9_]+' <<< "$countdown" | sort -u))"
           report "prod/traefik fetches a secret, and production's Traefik has no login to OpenBao" \
             "$(grep -E '^kind: (ExternalSecret|SecretStore)$' <<< "$traefik" || true)"
-          # The tokens between the pods (countdown/oauth) are on in production or off, and nothing in between: while
-          # prod/countdown/oauth-off takes them out, it has to take out every setting dev has for them.
+          # Production has every setting dev has for the tokens between the pods (countdown/oauth).
           settings() { grep -oE -- '- name: (OAUTH_[A-Z_]+|ALLOW_LEGACY_AUTH)$' <<< "$1" | sort -u || true; }
-          report "prod/countdown has the tokens between the pods half on: some of dev's settings, without these" "$(
-            [ -z "$(settings "$countdown")" ] || comm -23 <(settings "$dev") <(settings "$countdown")
-          )"
+          report "prod/countdown lacks a setting that dev has for the tokens between the pods" \
+            "$(comm -23 <(settings "$dev") <(settings "$countdown"))"
           # Production's one core restarts the providers and renderers in groups (sync waves), three at most in each.
           # This lists each one's wave and name, from what is above `spec:` in its manifest.
           waves=$(awk '
