@@ -96,7 +96,7 @@ spec:
             - containerPort: 8080
             # Takes notifications without a token: never for Traefik (network-policy.yaml).
             - containerPort: 8081
-          # Only whether it accepts connections, as it has no page to ask for without a login.
+          # Only whether it accepts connections: the one page it has without a login is there only with MCP_RESOURCE.
           readinessProbe:
             tcpSocket:
               port: 8080
