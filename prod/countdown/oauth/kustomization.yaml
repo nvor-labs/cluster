@@ -3,8 +3,6 @@ kind: Component
 
 # Production's settings for the tokens between the pods: dev's (countdown/oauth), at production's addresses. Who each
 # pod is, and where its token for Pocket ID is, are the same on both.
-#
-# Nothing applies this yet: ../kustomization.yaml names oauth-off, and says when this takes its place.
 patches:
   # The five providers that ask the server's internal API.
   - target:

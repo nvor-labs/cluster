@@ -113,11 +113,10 @@ token as proof of which of its clients the pod is, and gives it a token of its o
 to keep: a pod is who the cluster says it is.
 
 - `countdown/oauth/`: all of it, with dev's settings. `countdown/kustomization.yaml` names it.
-- `prod/countdown/oauth/`: production's settings, which are dev's at its own addresses. Nothing applies them yet:
-  `prod/countdown/kustomization.yaml` names `oauth-off`, which takes it all out of production's pods again, and says
-  how to switch it on.
+- `prod/countdown/oauth/`: production's settings, which are dev's at its own addresses.
+  `prod/countdown/kustomization.yaml` names it.
 - `scripts/pocket-id-setup.sh`: makes the clients in an environment's Pocket ID, and the APIs their tokens are for.
-  It is run by hand, before that environment is switched on, and is safe to run again:
+  It is run by hand, by an admin, and is safe to run again:
 
   ```bash
   POCKET_ID_API_KEY=... scripts/pocket-id-setup.sh prod scripts/jwks/prod.json
