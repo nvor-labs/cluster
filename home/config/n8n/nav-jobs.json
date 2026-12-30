@@ -4,7 +4,7 @@
   "nodes": [
     {
       "id": "6f1c2a10-0000-4000-8000-000000000001",
-      "name": "Every 2 hours",
+      "name": "Every day at 7",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -15,8 +15,10 @@
         "rule": {
           "interval": [
             {
-              "field": "hours",
-              "hoursInterval": 2
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
             }
           ]
         }
@@ -66,7 +68,7 @@
     }
   ],
   "connections": {
-    "Every 2 hours": {
+    "Every day at 7": {
       "main": [
         [
           {
