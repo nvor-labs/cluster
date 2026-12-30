@@ -79,10 +79,10 @@ port on the host. That file also says how to let another namespace's apps in.
 It runs the workflows in `config/n8n`, and loads them each time it starts. So change one here: an edit made in n8n's own
 editor is lost at the next start, unless it's exported into its file. A new file goes in `kustomization.yaml` too.
 
-`nav-jobs.json` keeps a list of the active software jobs in Oslo from NAV's [job vacancy
+`nav-jobs.json` keeps a list of the active software jobs in Oslo and Akershus from NAV's [job vacancy
 feed](https://navikt.github.io/pam-stilling-feed/), which it reads at 07:00 each day, and the last 14 days of on its
-first run. The list, newest first, is at `https://n8n.vorkinn.org/webhook/nav-jobs`, where `?since=YYYY-MM-DD` keeps the
-ads first seen from that day on. Contact details are left out, as NAV's
+first run and when its area changes. The list, newest first, is at `https://n8n.vorkinn.org/webhook/nav-jobs`, where
+`?since=YYYY-MM-DD` keeps the ads first seen from that day on. Contact details are left out, as NAV's
 [terms](https://arbeidsplassen.nav.no/vilkar-api) require for ads that have gone inactive. It uses NAV's public token,
 unless n8n has a `NAV_FEED_TOKEN`.
 
