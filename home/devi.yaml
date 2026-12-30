@@ -1,6 +1,7 @@
 # Devi (https://github.com/nvor-labs/devi), the server of the phone app that follows pull requests, releases,
-# touchscreens and what runs on both clusters, at https://devi.vorkinn.org. It checks who calls it itself: /rpc needs a
-# token from Pocket ID, and /webhooks/github GitHub's signature. kustomization.yaml has its version.
+# touchscreens and what runs on both clusters, at https://devi.vorkinn.org. It checks who calls it itself: /rpc and /mcp
+# need a token from Pocket ID, and /webhooks/github GitHub's signature. /.well-known/oauth-protected-resource, which
+# says where to get a token for /mcp, needs none. kustomization.yaml has its version.
 #
 # Only one may run at a time: two would both notify the phones. What it may see and restart is in devi-access.yaml.
 apiVersion: apps/v1
@@ -31,6 +32,12 @@ spec:
               value: https://id.vorkinn.org
             - name: OIDC_CLIENT_ID
               value: e319f492-918e-4955-b597-f61f1eb845a8
+            # Where Claude Code reaches Devi, and the resource URI of the API "Devi" in Pocket ID, which a token has to
+            # be made out to. The second is whether its tools may change anything: restart, release, update a tablet.
+            - name: MCP_RESOURCE
+              value: https://devi.vorkinn.org/mcp
+            - name: MCP_ALLOW_MUTATIONS
+              value: "false"
             # The phones to notify, the latest notifications, and whether they are quiet while the dashboard is open.
             - name: INSTALLATIONS_FILE
               value: /data/installations.json
