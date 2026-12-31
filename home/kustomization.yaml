@@ -30,6 +30,9 @@ configMapGenerator:
   - name: element-web
     files:
       - config.json=config/element-web.json
+  - name: home-assistant
+    files:
+      - configuration.yaml=config/home-assistant.yaml
   - name: n8n-workflows
     files:
       - config/n8n/nav-jobs.json

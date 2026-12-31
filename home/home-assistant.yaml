@@ -1,6 +1,6 @@
 # Home Assistant, at https://home.vorkinn.org, with a login of its own, as its phone app can't get past Tinyauth's. It's
 # on the host's network, to find devices at home; Traefik reaches it on the host's port 8123. A second one on the same
-# data stops at once.
+# data stops at once. Its configuration.yaml is config/home-assistant.yaml, over the one in that data.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -48,6 +48,10 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: configuration
+              mountPath: /config/configuration.yaml
+              subPath: configuration.yaml
+              readOnly: true
             - name: dbus
               mountPath: /run/dbus
               readOnly: true
@@ -56,6 +60,9 @@ spec:
           hostPath:
             path: /srv/appdata/homeassistant
             type: Directory
+        - name: configuration
+          configMap:
+            name: home-assistant
         - name: dbus
           hostPath:
             path: /run/dbus
