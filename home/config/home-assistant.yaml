@@ -1,0 +1,63 @@
+# Home Assistant's configuration.yaml. What it includes (automations.yaml and so on) it writes itself, on the server.
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# The Tapo S200B switches, each an entity to pick in an automation. Their presses come from the custom integration Tapo
+# S200B/S200D Cloud Events, as events that name the switch only by its ID.
+template:
+  - triggers:
+      - trigger: event
+        event_type: [ tapo_s200b_pressed, tapo_s200b_rotated ]
+        event_data:
+          device_id: 802EB6273F27E4F95F1D0EE19F1B519025B99CD4
+    event:
+      - name: Kitchen Switch
+        unique_id: tapo_s200b_kitchen
+        device_class: button
+        event_type: "{{ trigger.event.data.action }}"
+        event_types: "{{ ['single_click', 'double_click', 'rotate_clockwise', 'rotate_anti_clockwise'] }}"
+
+  - triggers:
+      - trigger: event
+        event_type: [ tapo_s200b_pressed, tapo_s200b_rotated ]
+        event_data:
+          device_id: 802ED6251D1EB4DF30B42933BC8CD5E625B92959
+    event:
+      - name: Living Room Switch
+        unique_id: tapo_s200b_living_room
+        device_class: button
+        event_type: "{{ trigger.event.data.action }}"
+        event_types: "{{ ['single_click', 'double_click', 'rotate_clockwise', 'rotate_anti_clockwise'] }}"
+
+  - triggers:
+      - trigger: event
+        event_type: [ tapo_s200b_pressed, tapo_s200b_rotated ]
+        event_data:
+          device_id: 802E529DCDEDC133C7CB5CD1D8CB269625B9D93F
+    event:
+      - name: Bedroom Switch
+        unique_id: tapo_s200b_bedroom
+        device_class: button
+        event_type: "{{ trigger.event.data.action }}"
+        event_types: "{{ ['single_click', 'double_click', 'rotate_clockwise', 'rotate_anti_clockwise'] }}"
+
+  - triggers:
+      - trigger: event
+        event_type: [ tapo_s200b_pressed, tapo_s200b_rotated ]
+        event_data:
+          device_id: 802E017480CB1C9E3E69625A86D3EFD924F2F805
+    event:
+      - name: Hallway Switch
+        unique_id: tapo_s200b_hallway
+        device_class: button
+        event_type: "{{ trigger.event.data.action }}"
+        event_types: "{{ ['single_click', 'double_click', 'rotate_clockwise', 'rotate_anti_clockwise'] }}"
