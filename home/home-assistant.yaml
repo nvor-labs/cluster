@@ -21,6 +21,8 @@ spec:
         kubernetes.io/hostname: nikolai-server
       automountServiceAccountToken: false
       hostNetwork: true
+      # So it can look up the cluster's names as well, such as sonarr.media.svc.cluster.local.
+      dnsPolicy: ClusterFirstWithHostNet
       # It saves its state as it stops.
       terminationGracePeriodSeconds: 240
       containers:
