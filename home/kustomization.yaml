@@ -10,7 +10,7 @@ resources:
   - home-assistant.yaml
   - ingress.yaml
   - matrix.yaml
-  - n8n.yaml
+  - nav-jobs.yaml
   - network-policy.yaml
   - pocket-id.yaml
   - secrets.yaml
@@ -33,9 +33,9 @@ configMapGenerator:
   - name: home-assistant
     files:
       - configuration.yaml=config/home-assistant.yaml
-  - name: n8n-workflows
+  - name: nav-jobs
     files:
-      - config/n8n/nav-jobs.json
+      - config/nav-jobs.py
   - name: sites
     files:
       - config/sites/Caddyfile
@@ -46,8 +46,7 @@ configMapGenerator:
       - down=
 
 patches:
-  # Kubernetes would otherwise give each pod variables named after the Services, and some apps read theirs as settings:
-  # n8n takes N8N_PORT for its own.
+  # Kubernetes would otherwise give each pod variables named after the Services, and some apps read theirs as settings.
   - target:
       kind: Deployment
     patch: |
