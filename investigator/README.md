@@ -5,7 +5,7 @@ namespace, whose pod runs `claude -p` once, and sends its report to the phone. C
 with and no others, and can't change anything. It suggests a fix, which nothing carries out. Devi's README says how an
 investigation is started and what it's limited to.
 
-It's off, and then this folder runs nothing. What's in it:
+It's on. What's in this folder:
 
 - `namespace.yaml`: the namespace, where no pod gets more rights than an app needs, and a quota: one pod at a time, and
   five jobs a day.

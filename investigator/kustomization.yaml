@@ -1,10 +1,11 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# secrets.yaml joins them when investigations are turned on (README.md). Before that OpenBao has nothing for it, which
-# Argo CD would show as degraded.
+# secrets.yaml is only here while investigations are turned on (README.md). Without what it needs in OpenBao, Argo CD
+# would show this as degraded.
 resources:
   - devi-access.yaml
   - namespace.yaml
   - network-policy.yaml
   - pod.yaml
+  - secrets.yaml

@@ -41,7 +41,7 @@ spec:
             # Whether Devi may have Claude look into an alert, which costs money. investigator/README.md says what that
             # takes first.
             - name: INVESTIGATIONS
-              value: "false"
+              value: "true"
             # The phones to notify, the latest notifications, and whether they are quiet while the dashboard is open.
             - name: INSTALLATIONS_FILE
               value: /data/installations.json
