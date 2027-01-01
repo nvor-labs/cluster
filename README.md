@@ -9,7 +9,7 @@ The home server's Argo CD deploys to both. It applies `main` as soon as it chang
 - `argocd/`: Argo CD's address, https://argocd.vorkinn.org, and the settings added to its own.
 - `countdown/`: countdown's manifests, in the namespace `countdown`. `kustomization.yaml` has the versions that run.
   Their data is in the host's `/opt/countdown-server`, whose folders have to exist: nothing starts on an empty one it
-  made itself.
+  made itself. [Telegraf](#what-the-hosts-and-pods-use) is among them.
 - `devices/`: offers the host's devices, for VPNs and transcoding, to the pods that ask for one.
 - `dns/`: lets the pods look up the tailnet's names.
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
@@ -91,6 +91,22 @@ ssh nikolai-server "sudo k3s kubectl -n argocd exec argocd-application-controlle
 
 To take it back, run `argocd account get --core --account devi` in the same place for its ID, and then
 `argocd account delete-token --core --account devi <ID>`.
+
+## What the hosts and pods use
+
+On each cluster Telegraf (`countdown/telegraf.yaml`) asks the kubelet and the host every 30 seconds, and sends what they
+say to two places:
+
+- Mosquitto, on `v1/hosts/<node>/state`, which Devi reads: the host's memory, swap, CPU, load, pressure and disk, and the
+  memory and CPU of each container in its pods, in one retained message. The disk is the one Kubernetes keeps its data
+  on.
+- VictoriaMetrics, as `kubernetes_pod_container_memory_working_set_bytes` and
+  `kubernetes_pod_container_cpu_usage_nanocores`. The host's metrics there are Fluent Bit's (`logs/`), such as
+  `node_memory_MemAvailable_bytes`.
+
+Its password for Mosquitto isn't in OpenBao: External Secrets makes one up on each cluster (`mosquitto-telegraf` in
+`countdown/secrets.yaml`) and leaves it as it is. To replace it, delete the Secret of that name, and restart Mosquitto
+and Telegraf once there's a new one.
 
 ## Countdown's logins
 
