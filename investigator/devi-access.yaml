@@ -1,0 +1,36 @@
+# What Devi may do here, and it may do nothing in any other namespace: start a job, see how the jobs and their pods are
+# doing, and note on a job that its report has been sent. A pod's status has the report, so Devi needs no logs.
+#
+# Who can start a job can have it use any Secret of this namespace, so there are only the two it needs (secrets.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: devi
+rules:
+  - apiGroups:
+      - batch
+    resources:
+      - jobs
+    verbs:
+      - create
+      - list
+      - patch
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: devi
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: devi
+subjects:
+  - kind: ServiceAccount
+    name: devi
+    namespace: home

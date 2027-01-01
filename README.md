@@ -15,6 +15,8 @@ The home server's Argo CD deploys to both. It applies `main` as soon as it chang
 - `home/`: the home server's own services, on vorkinn.org, in the namespace `home`: Pocket ID, Home Assistant,
   Matrix, Time Machine, the GitHub dashboard, the NAV jobs list, the passport watcher, the static sites and the DNS
   record.
+- `investigator/`: where Claude looks into an alert for Devi, in a job of its own. It's off until it's
+  [turned on](investigator/README.md).
 - `logs/`: Fluent Bit, which sends every pod's log to VictoriaLogs, and the host's metrics to VictoriaMetrics. `config/`
   is its own configuration, not manifests.
 
@@ -75,8 +77,8 @@ is the deploy. To roll back, revert it.
 ## Devi's access
 
 [Devi](https://github.com/nvor-labs/devi) lists what Argo CD runs on both clusters and how it's doing, and restarts it. It
-asks the home server's Argo CD by way of Kubernetes' API, where it may do nothing else. It can't read a Secret, change an
-app or sync one:
+asks the home server's Argo CD by way of Kubernetes' API, where it may do nothing else but start an
+[investigation](investigator/README.md). It can't read a Secret, change an app or sync one:
 
 - `home/devi-access.yaml`: the service account `devi`.
 - `argocd/`: Argo CD's account `devi`, which may only read the apps and restart them, and the way to it.
@@ -152,6 +154,8 @@ to keep: a pod is who the cluster says it is.
   Pocket ID, as only a ServiceAccount may ask the cluster for them. `dev.json` is dev's and `prod.json` production's:
   `sudo k3s kubectl get --raw /openid/v1/jwks` on a cluster's host prints its own. If a cluster's key ever changes,
   put the new one in its file and run the script again.
+
+The home server's own Pocket ID has one such client, for the pods of [Devi's investigations](investigator/README.md).
 
 Until the server takes tokens only, each pod keeps its old secret and falls back on it.
 

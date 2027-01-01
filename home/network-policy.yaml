@@ -51,6 +51,44 @@ spec:
       ports:
         - port: 8081
 ---
+# Devi's investigations (investigator/) get a token from Pocket ID and use it at Devi's /mcp. Port 8081 stays closed to
+# them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: devi-from-investigator
+spec:
+  podSelector:
+    matchLabels:
+      app: devi
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: investigator
+      ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pocket-id-from-investigator
+spec:
+  podSelector:
+    matchLabels:
+      app: pocket-id
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: investigator
+      ports:
+        - port: 1411
+---
 # The answers to them, which anyone who can reach the broker can read.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
