@@ -1,0 +1,25 @@
+# What the pods of Devi's jobs use, by these names (InvestigationJob.kt in https://github.com/nvor-labs/devi).
+#
+# Who they are: Pocket ID knows its client `investigator` by a token of this ServiceAccount
+# (scripts/pocket-id-setup.sh). It may do nothing in the cluster, and the pods don't get a token for that.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: investigator
+automountServiceAccountToken: false
+# The image is private, as Claude Code isn't ours to hand out.
+imagePullSecrets:
+  - name: ghcr
+---
+# Devi and Pocket ID are asked at their Services, not at their public addresses as elsewhere, so that the network policy
+# can name them and let the pods reach nothing else at home.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: investigator
+data:
+  DEVI_MCP_URL: http://devi.home.svc.cluster.local:8080/mcp
+  # What the token has to be for: MCP_RESOURCE in home/devi.yaml.
+  DEVI_MCP_RESOURCE: https://devi.vorkinn.org/mcp
+  POCKET_ID_TOKEN_URL: http://pocket-id.home.svc.cluster.local:1411/api/oidc/token
+  POCKET_ID_CLIENT_ID: investigator

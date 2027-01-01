@@ -12,19 +12,24 @@
 #   against that cluster's public keys, which it takes for that one ServiceAccount and nothing else. Devi's client may
 #   use "Countdown devices" as itself. Without the option, a client `devi` is left as it is.
 #
+# For the home server's Pocket ID (home), which signs in people and OpenBao, it does one thing only: a client for
+# Devi's investigations (investigator/), known by the ServiceAccount of their pods in the same way, which may use the API
+# "Devi" as itself with devi:read and nothing else. That API has to be there, as Devi's README says.
+#
 # Run by hand, by an admin, never in CI. It is safe to run again: what is there already is left or put right, and
 # nothing is made twice. Run it again when the cluster's keys change, with the new ones.
 #
 #   POCKET_ID_API_KEY=... scripts/pocket-id-setup.sh [--dry-run] [--issuer <url>]
-#       [--devi-jwks <file> [--devi-issuer <url>]] <dev|prod> <jwks file>
+#       [--devi-jwks <file> [--devi-issuer <url>]] <dev|prod|home> <jwks file>
 #
 # POCKET_ID_API_KEY is an API key of an admin of that Pocket ID with the scopes clients:read, clients:write, apis:read,
 # apis:write and admin-access:write (the last is what it takes to let a client use Pocket ID's own API, or to change
-# one that may). It is read from the environment only, sent to that Pocket ID only, and never printed.
+# one that may, which for home it isn't). It is read from the environment only, sent to that Pocket ID only, and never
+# printed.
 #
 # The JWKS file has the public keys the cluster signs its ServiceAccounts' tokens with, as the cluster gives them:
 #   sudo k3s kubectl get --raw /openid/v1/jwks
-# Dev's is scripts/jwks/dev.json, and production's scripts/jwks/prod.json.
+# Dev's is scripts/jwks/dev.json, and production's scripts/jwks/prod.json. Home is on the same cluster as dev.
 #
 # --issuer is who the cluster says signed those tokens, where it isn't k3s's own default, which both clusters have:
 #   sudo k3s kubectl get --raw /.well-known/openid-configuration
@@ -49,6 +54,10 @@ readonly OWN_API_PERMISSIONS='["clients:read", "clients:write", "apis:read", "ap
 readonly NAMESPACE=countdown
 # Who Devi's tokens say it is: its ServiceAccount, on the cluster it runs on (home/devi-access.yaml).
 readonly DEVI_SUBJECT=system:serviceaccount:home:devi
+# Who the pods of Devi's investigations are (investigator/devi-access.yaml).
+readonly INVESTIGATOR_SUBJECT=system:serviceaccount:investigator:investigator
+# What the API "Devi" is for: MCP_RESOURCE in home/devi.yaml.
+readonly DEVI_RESOURCE=https://devi.vorkinn.org/mcp
 # Who a k3s cluster says signed its tokens, unless it is told otherwise.
 readonly DEFAULT_ISSUER=https://kubernetes.default.svc.cluster.local
 
@@ -109,6 +118,7 @@ fi
 case $environment in
   dev) domain=countdown.build ;;
   prod) domain=countdown.run ;;
+  home) domain=vorkinn.org ;;
   *) usage ;;
 esac
 if $devi && [ "$environment" != prod ]; then
@@ -217,6 +227,27 @@ list_apis() {
   done
 }
 
+# Prints the ID of the API with this resource, or nothing if there is none.
+api_with() { # <resource>
+  jq --raw-output --arg resource "$1" 'map(select(.resource == $resource)) | first | .id // empty' <<< "$apis"
+}
+
+# Prints the IDs of an API's permissions, which the list of APIs has, as a JSON array.
+permission_ids() { # <API's ID> <the permissions, a JSON array>
+  if $dry_run; then
+    jq --compact-output 'map("<the ID of \(.)>")' <<< "$2"
+    return
+  fi
+  jq --compact-output --arg id "$1" --argjson keys "$2" '
+    (map(select(.id == $id)) | first) as $api
+    | if $api == null then error("this Pocket ID lists no API \($id)") else . end
+    | [
+        $keys[] as $key
+        | ($api.permissions // [] | map(select(.key == $key)) | first | .id)
+          // error("the API \($api.name) has no permission \($key)")
+      ]' <<< "$apis"
+}
+
 # Makes the API with this resource unless there is one, and sets `api_id` to its ID. One that is there keeps its name.
 ensure_api() { # <name> <resource>
   local name=$1 resource=$2 body
@@ -227,8 +258,7 @@ ensure_api() { # <name> <resource>
     api_id="<the ID of $name>"
     return
   fi
-  api_id=$(jq --raw-output --arg resource "$resource" \
-    'map(select(.resource == $resource)) | first | .id // empty' <<< "$apis")
+  api_id=$(api_with "$resource")
   if [ -n "$api_id" ]; then
     echo "API $name ($resource): there already"
     return
@@ -329,20 +359,21 @@ fi
 
 list_apis
 
-# The server's permissions on Pocket ID's own API go by their IDs, which the list of APIs has. Looked up before
-# anything is made, so that a Pocket ID without them is left as it was.
-if $dry_run; then
-  permissions=$(jq --compact-output 'map("<the ID of \(.)>")' <<< "$OWN_API_PERMISSIONS")
-else
-  permissions=$(jq --compact-output --arg id "$OWN_API" --argjson keys "$OWN_API_PERMISSIONS" '
-    (map(select(.id == $id)) | first) as $api
-    | if $api == null then error("this Pocket ID lists no API of its own (\($id))") else . end
-    | [
-        $keys[] as $key
-        | ($api.permissions // [] | map(select(.key == $key)) | first | .id)
-          // error("its own API has no permission \($key)")
-      ]' <<< "$apis") || die "Couldn't find the permissions for the server's client"
+if [ "$environment" = home ]; then
+  devi_api=$(api_with "$DEVI_RESOURCE")
+  $dry_run && devi_api="<the ID of Devi>"
+  [ -n "$devi_api" ] || die "There is no API for $DEVI_RESOURCE: make it first, as Devi's README says"
+  permissions=$(permission_ids "$devi_api" '["devi:read"]') || die "Couldn't find the permission to read from Devi"
+  ensure_client investigator "Devi's investigations" "$INVESTIGATOR_SUBJECT" "$issuer" "$keys"
+  allow "$devi_api" Devi investigator "$permissions"
+  $dry_run || printf '  with devi:read\nDone.\n'
+  exit
 fi
+
+# The server's permissions on Pocket ID's own API. Looked up before anything is made, so that a Pocket ID without them
+# is left as it was.
+permissions=$(permission_ids "$OWN_API" "$OWN_API_PERMISSIONS") ||
+  die "Couldn't find the permissions for the server's client"
 
 # A screen's token is for the first, as Devi's is, and a provider's for the second. The server lets each screen's
 # client use the first when it makes it.

@@ -1,0 +1,52 @@
+# Nothing may call the pods here. They may look up names and call Devi's MCP server, Pocket ID and Anthropic's API, and
+# nothing else on the internet, at home or in the cluster. Devi's and Pocket ID's side of it is in
+# home/network-policy.yaml. Devi's port 8081 isn't among them, so an investigation can't start another.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: investigator
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: home
+          podSelector:
+            matchLabels:
+              app: devi
+      ports:
+        - port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: home
+          podSelector:
+            matchLabels:
+              app: pocket-id
+      ports:
+        - port: 1411
+    # Anthropic's addresses: https://platform.claude.com/docs/en/api/ip-addresses. If they change, the report says that
+    # Claude couldn't be reached.
+    - to:
+        - ipBlock:
+            cidr: 160.79.104.0/23
+        - ipBlock:
+            cidr: 153.61.224.0/22
+      ports:
+        - port: 443
