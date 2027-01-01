@@ -71,6 +71,17 @@ spec:
               value: https://api.countdown.run
             - name: COUNTDOWN_OAUTH_SA_TOKEN_PATH
               value: /var/run/secrets/tokens/pocket-id
+            # Each environment's logs and metrics, for Devi to read. Dev's are on this cluster, where its
+            # NetworkPolicy lets Devi in (countdown/network-policies.yaml). Production's take the same token as its
+            # countdown-server (prod/countdown/devi.yaml).
+            - name: COUNTDOWN_DEV_LOGS_URL
+              value: http://victoria-logs.countdown.svc:9428
+            - name: COUNTDOWN_DEV_METRICS_URL
+              value: http://victoria-metrics.countdown.svc:8428
+            - name: COUNTDOWN_PROD_LOGS_URL
+              value: https://logs.countdown.run/devi
+            - name: COUNTDOWN_PROD_METRICS_URL
+              value: https://metrics.countdown.run/devi
             # The Argo CD which deploys to both clusters, by way of this cluster's API. The host is the node's name,
             # which the API's certificate has too. Devi reads the files each time, so a Secret that comes later needs
             # no restart.

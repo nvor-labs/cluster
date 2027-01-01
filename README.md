@@ -108,6 +108,13 @@ Its password for Mosquitto isn't in OpenBao: External Secrets makes one up on ea
 `countdown/secrets.yaml`) and leaves it as it is. To replace it, delete the Secret of that name, and restart Mosquitto
 and Telegraf once there's a new one.
 
+It also reads both clusters' logs and metrics, for the assistants that ask it:
+
+- Dev's are on its own cluster, where `countdown/network-policies.yaml` lets in Devi's pod and no other from `home`.
+- Production's are at `https://logs.countdown.run/devi` and `https://metrics.countdown.run/devi`
+  (`prod/countdown/devi.yaml`). `ingest` asks for the token Devi has for [production's server](#devi), and passes on
+  queries only, so nothing there can be written or deleted.
+
 ## Countdown's logins
 
 On each cluster `pocket-id-backup` archives the data of countdown's Pocket ID, every user and passkey, at 03:30 each

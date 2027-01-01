@@ -1,0 +1,36 @@
+# Where Devi (home/devi.yaml), which runs on the home server's cluster, reads production's logs and metrics. `ingest`
+# checks its token, and passes on nothing but these queries (countdown/config/ingest.yaml).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: devi
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: logs.countdown.run
+      http:
+        paths:
+          - path: /devi/select/logsql/query
+            pathType: Exact
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427
+    - host: metrics.countdown.run
+      http:
+        paths:
+          - path: /devi/api/v1/query
+            pathType: Exact
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427
+          - path: /devi/api/v1/query_range
+            pathType: Exact
+            backend:
+              service:
+                name: ingest
+                port:
+                  number: 8427

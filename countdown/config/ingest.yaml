@@ -10,3 +10,24 @@ users:
           - /api/v1/import/.*
           - /influx/.*
         url_prefix: http://victoria-metrics:8428/
+  # Devi (home/devi.yaml), by the token which production's Pocket ID gives its client. It gets no further than these
+  # queries, which only read. Only production has an address for them (prod/countdown/devi.yaml).
+  - jwt:
+      oidc:
+        issuer: https://id.countdown.run
+      match_claims:
+        aud: https://api.countdown.run
+        sub: client-devi
+      default_vm_access_claim: {}
+    headers:
+      - "Authorization:"
+    url_map:
+      - src_paths:
+          - /devi/select/logsql/query
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://victoria-logs:9428/
+      - src_paths:
+          - /devi/api/v1/query
+          - /devi/api/v1/query_range
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://victoria-metrics:8428/
