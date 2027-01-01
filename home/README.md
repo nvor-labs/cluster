@@ -76,10 +76,10 @@ port on the host. That file also says how to let another namespace's apps in.
 
 ## NAV jobs
 
-`nav-jobs` keeps a list of the active software jobs in Oslo and Akershus from NAV's [job vacancy
-feed](https://navikt.github.io/pam-stilling-feed/), at `https://nav-jobs.vorkinn.org/jobs.json`, newest first. It runs at
-07:00 each day, and stops when it's done. What counts as a software job, and the area, are in `config/nav-jobs.py`. To
-run it now:
+`nav-jobs` lists what changed in the last two days among the software jobs in Oslo and Akershus in NAV's [job vacancy
+feed](https://navikt.github.io/pam-stilling-feed/), at `https://nav-jobs.vorkinn.org/jobs.json`: the new and edited ads,
+and the links of the ones that closed. An ad that isn't there just hasn't changed. It runs at 07:00 each day, and stops
+when it's done. What counts as a software job, and the area, are in `config/nav-jobs.py`. To run it now:
 
 ```bash
 sudo k3s kubectl -n home create job nav-jobs-now --from=cronjob/nav-jobs

@@ -1,4 +1,4 @@
-# Keeps the list of software jobs in Oslo and Akershus from NAV, Norway's public job service, at
+# Lists the software jobs in Oslo and Akershus that changed in the last two days at NAV, Norway's public job service, at
 # https://nav-jobs.vorkinn.org/jobs.json, which `sites` serves. Nikolai's daily job search in Claude reads it at 08:47.
 apiVersion: batch/v1
 kind: CronJob
@@ -11,7 +11,6 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 3
-      # The first run reads 14 days of the feed.
       activeDeadlineSeconds: 1800
       template:
         metadata:
