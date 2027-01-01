@@ -1,0 +1,89 @@
+name: Try Telegraf
+
+# Only while this branch is being written: runs Telegraf on a real k3s node, with Mosquitto and VictoriaMetrics.
+on:
+  push:
+    branches: [ feature/host-and-pod-metrics ]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start k3s
+        run: |
+          image=$(grep -oE 'rancher/k3s:\S+' .github/workflows/ci.yml | head -1)
+          docker run --detach --name k3s --privileged --tmpfs /run --tmpfs /var/run --publish 6443:6443 "$image" \
+            server --node-name nikolai-server --disable traefik
+          until docker exec k3s kubectl get --raw /readyz; do sleep 1; done
+          mkdir -p ~/.kube
+          docker exec k3s cat /etc/rancher/k3s/k3s.yaml > ~/.kube/config
+          docker exec k3s mkdir -p /opt/countdown-server/victoria-metrics/data
+          until kubectl get node nikolai-server; do sleep 1; done
+      - name: External Secrets
+        run: |
+          version=$(yq .spec.source.targetRevision apps/external-secrets.yaml)
+          helm install external-secrets external-secrets --repo https://charts.external-secrets.io \
+            --version "$version" --namespace external-secrets --create-namespace --wait --timeout 5m
+      - name: Deploy
+        run: |
+          kubectl create namespace countdown
+          kubectl --namespace countdown create secret generic mosquitto --from-literal=MQTT_PASSWORD=a \
+            --from-literal=MQTT_DEVI_PASSWORD=b --from-literal=MQTT_PROVIDERS_PASSWORD=c
+          kubectl kustomize countdown |
+            yq 'select(.metadata.name | test("^(mosquitto-telegraf|telegraf.*|victoria-metrics.*|victoria-internal)$") or
+              (. == "mosquitto"))' > some.yaml
+          kubectl kustomize countdown |
+            yq 'select(.metadata.name == "mosquitto" and .kind != "ExternalSecret")' > broker.yaml
+          kubectl --namespace countdown apply -f some.yaml -f broker.yaml
+          kubectl --namespace countdown create deployment many --image rancher/mirrored-pause:3.6 --replicas 70
+          kubectl --namespace countdown rollout status deployment/mosquitto deployment/victoria-metrics daemonset/telegraf \
+            --timeout 4m
+      - name: What it sends
+        if: success() || failure()
+        run: |
+          k() { kubectl --namespace countdown "$@"; }
+          k get pods | grep -v ^many || true
+          sleep 100
+          k logs daemonset/telegraf
+          read_state() { k exec deploy/mosquitto -- mosquitto_sub -h 127.0.0.1 -u devi -P b -t 'v1/hosts/+/state' -v -C 1 -W 60; }
+          read_state | tee state.txt | head -c 3000
+          echo; wc -c state.txt
+          cut -d' ' -f2- state.txt | jq '.containers |= length'
+          cut -d' ' -f2- state.txt | jq -c '.containers[] | select(.name != "mirrored-pause")'
+          echo "--- VictoriaMetrics"
+          k exec deploy/victoria-metrics -- wget -qO- 'http://127.0.0.1:8428/api/v1/label/__name__/values' | jq -c .data
+          k exec deploy/victoria-metrics -- wget -qO- \
+            'http://127.0.0.1:8428/api/v1/query?query=kubernetes_pod_container_memory_working_set_bytes' |
+            jq -c '.data.result[] | select(.metric.container_name != "mirrored-pause")'
+          echo "--- what it may do"
+          for what in nodes/stats nodes/pods nodes/proxy pods secrets; do
+            echo "$what: $(kubectl auth can-i get "$what" --as system:serviceaccount:countdown:telegraf || true)"
+          done
+      - name: After the broker restarts
+        if: success() || failure()
+        run: |
+          k() { kubectl --namespace countdown "$@"; }
+          k scale deployment/mosquitto --replicas 0
+          sleep 75
+          k scale deployment/mosquitto --replicas 1
+          k rollout status deployment/mosquitto --timeout 2m
+          sleep 75
+          date -u
+          k exec deploy/mosquitto -- mosquitto_sub -h 127.0.0.1 -u devi -P b -t 'v1/hosts/+/state' -C 1 -W 60 |
+            jq '.containers |= length'
+          k get pods -l app=telegraf
+          k logs daemonset/telegraf --tail 20
+      - name: Its memory
+        if: success() || failure()
+        run: |
+          k() { kubectl --namespace countdown "$@"; }
+          k exec daemonset/telegraf -- sh -c 'grep -E "VmRSS|RssAnon|RssFile" /proc/1/status; cd /sys/fs/cgroup;
+            echo "current $(cat memory.current) peak $(cat memory.peak)"; grep -E "^(anon|file|inactive_file) " memory.stat'
+          kubectl top pods --namespace countdown | grep -v ^many || true
