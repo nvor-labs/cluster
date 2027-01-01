@@ -49,7 +49,7 @@ spec:
             - name: ADMIN_GROUP
               value: admins
             - name: TOUCHSCREEN_RETURN_ORIGINS
-              value: https://the-max-mix.countdown.build http://127.0.0.1:7341
+              value: http://127.0.0.1:7341
             - name: SESSION_COOKIE_SECURE
               value: "true"
             - name: SESSION_COOKIE_SAMESITE

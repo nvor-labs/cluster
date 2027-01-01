@@ -10,12 +10,6 @@
 		file_server
 	}
 
-	@max-mix host the-max-mix.countdown.build
-	handle @max-mix {
-		root * /srv/sites/the-max-mix
-		file_server
-	}
-
 	# {labels.2} is the subdomain: abc.vorkinn.org serves /srv/sites/abc.
 	handle {
 		root * /srv/sites/{labels.2}
