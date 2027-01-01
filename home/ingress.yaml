@@ -312,16 +312,6 @@ spec:
                 name: sites
                 port:
                   number: 8080
-    - host: the-max-mix.countdown.build
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: sites
-                port:
-                  number: 8080
 ---
 # Any name no other Ingress has, which is what the low priority is for.
 apiVersion: networking.k8s.io/v1

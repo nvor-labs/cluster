@@ -77,11 +77,9 @@ jobs:
             echo "$2"
             failed=1
           }
-          # The Max Mix has one address for both, on dev's domain.
           report "prod/countdown names something of dev's" "$(
-            sed 's/the-max-mix\.countdown\.build//g' <<< "$countdown" |
-              grep -niE 'countdown\.build|nikolai-server|countdown/dev/|infra/|192\.168\.|100\.110\.123\.94|matrix' ||
-                true
+            grep -niE 'countdown\.build|nikolai-server|countdown/dev/|infra/|192\.168\.|100\.110\.123\.94|matrix' \
+              <<< "$countdown" || true
           )"
           report "prod/countdown has an address that isn't on countdown.run" "$(grep -E '^ *- host:' <<< "$countdown" |
             grep -vE ' ([a-z0-9-]+\.)?countdown\.run$' || true)"
