@@ -1,0 +1,92 @@
+# Telegraf, which tells Devi how the node is and what each of its containers uses, over Mosquitto, and VictoriaMetrics
+# what the containers use (config/telegraf.conf). One per node.
+#
+# It may read two things of the kubelet: the summary of what runs there and its list of pods. `nodes/proxy`, which is
+# often given for that, would let it run commands in any pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: telegraf
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: telegraf
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - nodes/stats
+      - nodes/pods
+    verbs:
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: telegraf
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: telegraf
+subjects:
+  - kind: ServiceAccount
+    name: telegraf
+    namespace: countdown
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: telegraf
+spec:
+  selector:
+    matchLabels:
+      app: telegraf
+  template:
+    metadata:
+      labels:
+        app: telegraf
+    spec:
+      serviceAccountName: telegraf
+      enableServiceLinks: false
+      # On the host's network, to reach the kubelet on its loopback whatever the host's firewall holds back from pods.
+      # It listens on nothing. The cluster's DNS still finds Mosquitto and VictoriaMetrics for it.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: telegraf
+          image: docker.io/library/telegraf:1.41.0-alpine
+          command:
+            - telegraf
+            - --config
+            - /config/telegraf.conf
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: MQTT_TELEGRAF_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mosquitto-telegraf
+                  key: password
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      volumes:
+        - name: config
+          configMap:
+            name: telegraf

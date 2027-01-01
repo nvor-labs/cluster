@@ -13,6 +13,7 @@ resources:
   - renderers.yaml
   - secrets.yaml
   - server.yaml
+  - telegraf.yaml
   - victoria.yaml
   - wizard.yaml
 
@@ -42,6 +43,9 @@ configMapGenerator:
   - name: ingest
     files:
       - config/ingest.yaml
+  - name: telegraf
+    files:
+      - config/telegraf.conf
   # VictoriaMetrics' dashboards.
   - name: victoria-metrics
     files:

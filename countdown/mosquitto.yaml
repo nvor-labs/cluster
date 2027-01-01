@@ -1,5 +1,5 @@
-# The latest state of each touchscreen and of each provider, over MQTT for Devi. It keeps the last message of every
-# topic for whoever subscribes. Nothing in it needs a backup: each comes back with the next report or run.
+# The latest state of each touchscreen, of each provider and of the node, over MQTT for Devi. It keeps the last message
+# of every topic for whoever subscribes. Nothing in it needs a backup: each comes back with the next report or run.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -44,9 +44,10 @@ spec:
           #   which nothing off the tailnet can reach. The cluster's takes 64 connections at most (the providers alone
           #   are over 20) and Devi's 32, so neither can use up the other's.
           # - Each user may do its one thing: countdown-server writes the touchscreens' states and update channels,
-          #   providers (the bikes map's too) write how each of them is, and devi reads it all.
+          #   providers (the bikes map's too) write how each of them is, telegraf writes how the node is and what its
+          #   containers use, and devi reads it all.
           # - Every change is saved as it comes, so a power cut can't bring back a touchscreen that was removed.
-          # - max_packet_size is above the longest message countdown-server sends.
+          # - max_packet_size is above the longest message countdown-server and Telegraf send.
           # - Its files are where Ubuntu's own package has them, not in the image's /mosquitto: the host's AppArmor
           #   profile for Mosquitto applies in here too, and lets it open no others.
           command:
@@ -58,7 +59,8 @@ spec:
               cd /etc/mosquitto
               # From before a restart: mosquitto_passwd won't write over it.
               rm -f passwords
-              [ -n "$MQTT_PASSWORD" ] && [ -n "$MQTT_DEVI_PASSWORD" ] && [ -n "$MQTT_PROVIDERS_PASSWORD" ] ||
+              [ -n "$MQTT_PASSWORD" ] && [ -n "$MQTT_DEVI_PASSWORD" ] && [ -n "$MQTT_PROVIDERS_PASSWORD" ] &&
+                [ -n "$MQTT_TELEGRAF_PASSWORD" ] ||
                 { echo "a password is empty" >&2; exit 1; }
               printf '%s\n%s\n' "$MQTT_PASSWORD" "$MQTT_PASSWORD" |
                 mosquitto_passwd -c passwords countdown-server >/dev/null
@@ -66,6 +68,8 @@ spec:
                 mosquitto_passwd passwords devi >/dev/null
               printf '%s\n%s\n' "$MQTT_PROVIDERS_PASSWORD" "$MQTT_PROVIDERS_PASSWORD" |
                 mosquitto_passwd passwords providers >/dev/null
+              printf '%s\n%s\n' "$MQTT_TELEGRAF_PASSWORD" "$MQTT_TELEGRAF_PASSWORD" |
+                mosquitto_passwd passwords telegraf >/dev/null
               cat > acl <<EOF
               user countdown-server
               topic write v1/devices/+/status
@@ -74,10 +78,14 @@ spec:
               user providers
               topic write v1/providers/+/state
 
+              user telegraf
+              topic write v1/hosts/+/state
+
               user devi
               topic read v1/devices/+/status
               topic read v1/devices/+/update-channel
               topic read v1/providers/+/state
+              topic read v1/hosts/+/state
               EOF
               cat > mosquitto.conf <<EOF
               listener 1883 0.0.0.0
@@ -105,6 +113,12 @@ spec:
           envFrom:
             - secretRef:
                 name: mosquitto
+          env:
+            - name: MQTT_TELEGRAF_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mosquitto-telegraf
+                  key: password
           ports:
             - containerPort: 1883
             - containerPort: 1884
