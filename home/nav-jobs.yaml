@@ -1,0 +1,59 @@
+# Keeps the list of software jobs in Oslo and Akershus from NAV, Norway's public job service, at
+# https://nav-jobs.vorkinn.org/jobs.json, which `sites` serves. Nikolai's daily job search in Claude reads it at 08:47.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nav-jobs
+spec:
+  schedule: "0 7 * * *"
+  timeZone: Europe/London
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      # The first run reads 14 days of the feed.
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: nav-jobs
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: nikolai-server
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          containers:
+            - name: nav-jobs
+              image: docker.io/library/python:3.14.5-alpine3.22
+              command:
+                - python
+                - -I
+                - /app/nav-jobs.py
+                - /data/jobs.json
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  memory: 32Mi
+                limits:
+                  memory: 512Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /app
+                  readOnly: true
+                - name: data
+                  mountPath: /data
+          volumes:
+            - name: script
+              configMap:
+                name: nav-jobs
+            # Root's, as is the folder when this makes it: the other sites' are `deploy`'s.
+            - name: data
+              hostPath:
+                path: /srv/sites/nav-jobs
+                type: DirectoryOrCreate

@@ -234,47 +234,6 @@ spec:
                 port:
                   number: 8080
 ---
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: n8n
-  annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: home-login@kubernetescrd
-    tinyauth.apps.n8n.oauth.groups: admins
-    tinyauth.apps.n8n.oauth.whitelist: /.*/
-spec:
-  ingressClassName: traefik
-  rules:
-    - host: n8n.vorkinn.org
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: n8n
-                port:
-                  number: 5678
----
-# What a webhook returns is public.
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: n8n-webhooks
-spec:
-  ingressClassName: traefik
-  rules:
-    - host: n8n.vorkinn.org
-      http:
-        paths:
-          - path: /webhook/
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: n8n
-                port:
-                  number: 5678
----
 # No `login`: its phone app can't get past one, so it checks Pocket ID's tokens itself. Only port 8080, never the one
 # for notifications, which asks for no token.
 apiVersion: networking.k8s.io/v1

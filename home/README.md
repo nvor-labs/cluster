@@ -1,8 +1,8 @@
 # home
 
 The home server's own services, on `nikolai-server`. Their data is in the host's `/srv/appdata`, whose folders
-[server-config](https://github.com/nvor-labs/server-config) makes, but for `n8n/data`, `devi/data` and `devi-mqtt/data`:
-a new host needs those made by hand, for the users 1000, 65534 and 1883. A few run as a user of their own, and won't start on a folder it can't write.
+[server-config](https://github.com/nvor-labs/server-config) makes, but for `devi/data` and `devi-mqtt/data`:
+a new host needs those made by hand, for the users 65534 and 1883. A few run as a user of their own, and won't start on a folder it can't write.
 
 | Service | Address | Login |
 |---|---|---|
@@ -12,7 +12,7 @@ a new host needs those made by hand, for the users 1000, 65534 and 1883. A few r
 | Element (Matrix in the browser) | `https://chat.vorkinn.org` | The same |
 | GitHub dashboard | `https://github.vorkinn.org` | Tinyauth, then GitHub. `/api/github/webhook` has none, and checks GitHub's signature |
 | Devi | `https://devi.vorkinn.org` | Its own, with Pocket ID, so its phone app works |
-| n8n | `https://n8n.vorkinn.org` | Tinyauth, then its owner's. `/webhook/` has none |
+| NAV jobs | `https://nav-jobs.vorkinn.org/jobs.json` | None: it's public |
 | Static sites | `https://<name>.vorkinn.org`, `https://vorkinn.org/lyrics/` | None: they're public |
 | Time Machine | `smb://192.168.0.61/TimeMachine` | `timemachine`, and its password in OpenBao |
 
@@ -74,17 +74,16 @@ If it asks a question, the answer comes on `devi-mqtt:1883`, at `devi/notificati
 token, so `network-policy.yaml` keeps everything else away from them, Traefik included. Never give either an Ingress or a
 port on the host. That file also says how to let another namespace's apps in.
 
-## n8n
+## NAV jobs
 
-It runs the workflows in `config/n8n`, and loads them each time it starts. So change one here: an edit made in n8n's own
-editor is lost at the next start, unless it's exported into its file. A new file goes in `kustomization.yaml` too.
+`nav-jobs` keeps a list of the active software jobs in Oslo and Akershus from NAV's [job vacancy
+feed](https://navikt.github.io/pam-stilling-feed/), at `https://nav-jobs.vorkinn.org/jobs.json`, newest first. It runs at
+07:00 each day, and stops when it's done. What counts as a software job, and the area, are in `config/nav-jobs.py`. To
+run it now:
 
-`nav-jobs.json` keeps a list of the active software jobs in Oslo and Akershus from NAV's [job vacancy
-feed](https://navikt.github.io/pam-stilling-feed/), which it reads at 07:00 each day, and the last 14 days of on its
-first run and when its area changes. The list, newest first, is at `https://n8n.vorkinn.org/webhook/nav-jobs`, where
-`?since=YYYY-MM-DD` keeps the ads first seen from that day on. Contact details are left out, as NAV's
-[terms](https://arbeidsplassen.nav.no/vilkar-api) require for ads that have gone inactive. It uses NAV's public token,
-unless n8n has a `NAV_FEED_TOKEN`.
+```bash
+sudo k3s kubectl -n home create job nav-jobs-now --from=cronjob/nav-jobs
+```
 
 ## Passport watcher
 
