@@ -19,7 +19,7 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       containers:
         - name: fluent-bit
-          image: docker.io/fluent/fluent-bit:5.2.2
+          image: docker.io/fluent/fluent-bit:5.2.3
           args:
             - --config=/config/fluent-bit.yaml
           env:

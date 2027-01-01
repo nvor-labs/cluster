@@ -22,7 +22,7 @@ spec:
       automountServiceAccountToken: false
       initContainers:
         - name: import-workflows
-          image: docker.io/n8nio/n8n:3.8.4
+          image: docker.io/n8nio/n8n:3.8.5
           command:
             - sh
             - -euc
@@ -40,7 +40,7 @@ spec:
               mountPath: /workflows
       containers:
         - name: n8n
-          image: docker.io/n8nio/n8n:3.8.4
+          image: docker.io/n8nio/n8n:3.8.5
           env:
             - name: N8N_HOST
               value: n8n.vorkinn.org
