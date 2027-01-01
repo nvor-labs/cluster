@@ -29,7 +29,8 @@ spec:
       ports:
         - port: 5001
 ---
-# Countdown's own pods reach its logs and metrics, `ingest` among them.
+# Countdown's own pods reach its logs and metrics, `ingest` among them, and so does Devi, on the home server's cluster
+# (home/devi.yaml). The stores have no login, so Devi could write there too, which it never does.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -45,6 +46,12 @@ spec:
   ingress:
     - from:
         - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: home
+          podSelector:
+            matchLabels:
+              app: devi
 # The cluster's log collector (logs/) needs no rule: it is on the node's own network, and a NetworkPolicy doesn't hold
 # back the node a pod runs on.
 #

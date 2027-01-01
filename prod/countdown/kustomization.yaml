@@ -6,6 +6,8 @@ kind: Kustomization
 # Lint check fails until it has one.
 resources:
   - ../../countdown
+  # The way in to the logs and metrics for Devi, which is on dev's cluster.
+  - devi.yaml
 
 # Production's settings for the tokens between the pods, over dev's (countdown/oauth).
 components:
