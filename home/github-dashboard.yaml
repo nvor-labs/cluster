@@ -26,10 +26,14 @@ spec:
             - name: PUBLIC_URL
               value: https://github.vorkinn.org
             # The passkey that signs releases, as the dashboard's settings showed it: a public key, and the passkey's
-            # id in its comment. The page can try it; nothing is signed with it until SIGNED_RELEASES names a project.
+            # id in its comment.
             - name: SIGNING_PASSKEY
               # yamllint disable-line rule:line-length
               value: "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBJkyv5R9Di+SzLV9LqbtV/cKuyoELnmzAjjmWSCKJ0aJWauWTMG6w0v4jhjJIQu2YrSGyFuHyItBQLsNH7Bl7G4AAAASZ2l0aHViLnZvcmtpbm4ub3Jn passkey:92RBfLq_9ti7M6yTHTrRo3UmQQE"
+            # The projects whose releases it signs, separated by commas: the page has the passkey sign the release's
+            # tag, and refuses to release one of them unsigned.
+            - name: SIGNED_RELEASES
+              value: nvor-labs/the-max-mix
             # Devi's broker (devi.yaml), where it publishes whether it's open in a browser.
             - name: MQTT_URL
               value: mqtt://devi-mqtt:1883
