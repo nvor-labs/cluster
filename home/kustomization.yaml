@@ -23,7 +23,7 @@ images:
   - name: ghcr.io/nvor-labs/devi-server
     newTag: v0.10.0
   - name: ghcr.io/nvor-labs/github-dashboard
-    newTag: v1.60.0
+    newTag: v1.61.0
 
 # A change to one of these restarts what uses it.
 configMapGenerator:
