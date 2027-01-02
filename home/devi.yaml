@@ -37,7 +37,7 @@ spec:
             - name: MCP_RESOURCE
               value: https://devi.vorkinn.org/mcp
             - name: MCP_ALLOW_MUTATIONS
-              value: "false"
+              value: "true"
             # Whether Devi may have Claude look into an alert, which costs money. investigator/README.md says what that
             # takes first.
             - name: INVESTIGATIONS
