@@ -1,4 +1,4 @@
-# The media server. Its manifests are in a private repository, which Argo CD has a deploy key for.
+# The media server: what finds, downloads and plays films and TV.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -10,9 +10,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: git@github.com:nvor-labs/media-stack.git
+    repoURL: git@github.com:nvor-labs/cluster.git
     targetRevision: main
-    path: .
+    path: media
   destination:
     server: https://kubernetes.default.svc
     namespace: media

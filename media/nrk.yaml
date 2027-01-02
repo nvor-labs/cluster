@@ -1,0 +1,166 @@
+# A second Gluetun with a Norwegian exit, only an HTTP proxy for nrk-fetcher. It has to use the VPN's own DNS server,
+# not Gluetun's default. DOT and DNS_ADDRESS are older names for those settings.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gluetun-norway
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gluetun-norway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gluetun-norway
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: gluetun
+          image: docker.io/qmcgaw/gluetun:v3.41.4@sha256:b395fc6795b153dbbbee49e30a44b3684dc111e924d4ccdf0b48d9c42a40a3f6
+          # The pod keeps its routing rules when Gluetun restarts, and Gluetun stops if it finds its old ones. From
+          # its docs.
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - (ip rule del table 51820; ip -6 rule del table 51820) || true
+          env:
+            - name: VPN_SERVICE_PROVIDER
+              value: nordvpn
+            - name: VPN_TYPE
+              value: wireguard
+            - name: WIREGUARD_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: wireguard
+                  key: WIREGUARD_PRIVATE_KEY
+            - name: SERVER_COUNTRIES
+              value: Norway
+            - name: DOT
+              value: "off"
+            - name: DNS_ADDRESS
+              value: 103.86.96.100
+            - name: HTTPPROXY
+              value: "on"
+            - name: TZ
+              value: Europe/London
+          readinessProbe:
+            exec:
+              command:
+                - /gluetun-entrypoint
+                - healthcheck
+            timeoutSeconds: 5
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+          resources:
+            limits:
+              devic.es/tun: 1
+            requests:
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gluetun-norway
+spec:
+  selector:
+    app.kubernetes.io/name: gluetun-norway
+  ports:
+    - name: http-proxy
+      port: 8888
+---
+# Downloads the NRK series and films it's subscribed to. Tinyauth is its only login.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nrk-fetcher
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nrk-fetcher
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nrk-fetcher
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      initContainers:
+        - name: wait-for-vpn
+          image: docker.io/library/busybox:1.38.0
+          command:
+            - sh
+            - -c
+            - until nc -z -w 2 gluetun-norway 8888; do sleep 2; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 8Mi
+      containers:
+        - name: nrk-fetcher
+          image: ghcr.io/nvorkinn/nrk-fetcher:v1.2.0@sha256:6ebceec247da24aa08441d81578063b4d1a0ee4eefb2abf2ee42a9bede8fab90
+          env:
+            - name: TZ
+              value: Europe/London
+            - name: NRK_PROXY
+              value: http://gluetun-norway:8888
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /data
+      volumes:
+        - name: config
+          hostPath:
+            path: /srv/appdata/nrk-fetcher
+            type: Directory
+        - name: media
+          hostPath:
+            path: /srv/media
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nrk-fetcher
+spec:
+  selector:
+    app.kubernetes.io/name: nrk-fetcher
+  ports:
+    - name: http
+      port: 8000

@@ -6,7 +6,7 @@
   "kubernetes": {
     "description": "The manifests' images. Renovate reads none of them unless it's told where they are",
     "managerFilePatterns": [
-      "/^(countdown|devices|home|logs)/[^/]+\\.yaml$/"
+      "/^(countdown|devices|home|logs|media|media/apps)/[^/]+\\.yaml$/"
     ]
   },
   "argocd": {
@@ -23,6 +23,37 @@
         "!ghcr.io/nvor-labs/embassy-watcher"
       ],
       "enabled": false
+    },
+    {
+      "description": "LinuxServer tags: 4.0.20.3014-ls2, v1.6.2-ls370",
+      "matchPackageNames": [
+        "lscr.io/linuxserver/prowlarr",
+        "lscr.io/linuxserver/sonarr",
+        "lscr.io/linuxserver/radarr",
+        "lscr.io/linuxserver/bazarr"
+      ],
+      "versioning": "regex:^v?(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(\\.(?<build>\\d+))?-ls(?<revision>\\d+)$"
+    },
+    {
+      "description": "LinuxServer restarted Sonarr's build counter at 4.0.20.3014, so its older -ls3xx builds look newer than -ls2. Safe to remove once Sonarr moves past this version",
+      "matchPackageNames": [
+        "lscr.io/linuxserver/sonarr"
+      ],
+      "allowedVersions": "!/^4\\.0\\.20\\.3014-ls\\d{3}$/"
+    },
+    {
+      "description": "LinuxServer qBittorrent tags, staying on libtorrent v2: 5.3.0_v2.1.2-ls486",
+      "matchPackageNames": [
+        "lscr.io/linuxserver/qbittorrent"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)_v2\\.\\d+\\.\\d+-ls(?<build>\\d+)$"
+    },
+    {
+      "description": "LinuxServer Jellyfin tags: 12.4ubu2604-ls57",
+      "matchPackageNames": [
+        "lscr.io/linuxserver/jellyfin"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)(\\.(?<patch>\\d+))?ubu\\d+-ls(?<build>\\d+)$"
     }
   ]
 }

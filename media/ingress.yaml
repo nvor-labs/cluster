@@ -1,0 +1,245 @@
+# What's served at each address, by Traefik (apps/traefik.yaml). Behind `login`, only who Tinyauth lets in:
+# members of the group its annotations name. Without those annotations, it lets no one in.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: login
+spec:
+  forwardAuth:
+    address: http://tinyauth.home.svc.cluster.local:3000/api/auth/traefik
+    # Traefik is the first to get a request, so what one says about where it came from isn't true.
+    trustForwardHeader: false
+    maxResponseBodySize: 1048576
+    authResponseHeaders:
+      - Remote-User
+      - Remote-Name
+      - Remote-Email
+      - Remote-Groups
+      - Remote-Sub
+---
+# No `login`: their phone and TV apps can't get past a browser's login page, so they keep their own.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jellyfin-and-seerr
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: jellyfin.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: jellyfin
+                port:
+                  number: 8096
+    - host: seerr.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: seerr
+                port:
+                  number: 5055
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: homepage
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.homepage.oauth.groups: admins
+    tinyauth.apps.homepage.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: homepage.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: homepage
+                port:
+                  number: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qbittorrent
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.qbittorrent.oauth.groups: admins
+    tinyauth.apps.qbittorrent.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: qbittorrent.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gluetun
+                port:
+                  number: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: flood
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.flood.oauth.groups: admins
+    tinyauth.apps.flood.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: flood.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: flood
+                port:
+                  number: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sonarr
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.sonarr.oauth.groups: admins
+    tinyauth.apps.sonarr.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: sonarr.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sonarr
+                port:
+                  number: 8989
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: radarr
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.radarr.oauth.groups: admins
+    tinyauth.apps.radarr.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: radarr.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: radarr
+                port:
+                  number: 7878
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prowlarr
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.prowlarr.oauth.groups: admins
+    tinyauth.apps.prowlarr.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: prowlarr.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prowlarr
+                port:
+                  number: 9696
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bazarr
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.bazarr.oauth.groups: admins
+    tinyauth.apps.bazarr.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: bazarr.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: bazarr
+                port:
+                  number: 6767
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: maintainerr
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.maintainerr.oauth.groups: admins
+    tinyauth.apps.maintainerr.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: maintainerr.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: maintainerr
+                port:
+                  number: 6246
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nrk
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: media-login@kubernetescrd
+    tinyauth.apps.nrk.oauth.groups: admins
+    tinyauth.apps.nrk.oauth.whitelist: /.*/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: nrk.vorkinn.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nrk-fetcher
+                port:
+                  number: 8000

@@ -1,0 +1,27 @@
+# The media server's own apps, which any server that is one runs. What only the home server has, such as its addresses,
+# is in the folder above.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - arr.yaml
+  - downloads.yaml
+  - homepage.yaml
+  - secrets.yaml
+  - watch.yaml
+
+# A change to one of these restarts what uses it. Homepage's tiles are each server's own, which adds them.
+configMapGenerator:
+  - name: decluttarr
+    files:
+      - config.yaml=config/decluttarr.yaml
+  - name: homepage
+    files:
+      - config/homepage/bookmarks.yaml
+      - config/homepage/kubernetes.yaml
+      - config/homepage/settings.yaml
+      - config/homepage/widgets.yaml
+  - name: maintainerr
+    files:
+      - config/maintainerr/configure.py
+      - config/maintainerr/rules.json

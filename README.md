@@ -4,8 +4,7 @@ What runs on the k3s clusters: the home server's, which the folders below are fo
 The home server's Argo CD deploys to both. It applies `main` as soon as it changes, so merging is deploying.
 
 - `root.yaml`: the Argo CD Application that deploys everything in `apps/`. Applied by hand, once.
-- `apps/`: one Argo CD Application per app, each naming the folder its manifests are in, here or in
-  another repository, or a Helm chart.
+- `apps/`: one Argo CD Application per app, each naming the folder its manifests are in, or a Helm chart.
 - `argocd/`: Argo CD's address, https://argocd.vorkinn.org, and the settings added to its own.
 - `countdown/`: countdown's manifests, in the namespace `countdown`. `kustomization.yaml` has the versions that run.
   Their data is in the host's `/opt/countdown-server`, whose folders have to exist: nothing starts on an empty one it
@@ -20,6 +19,7 @@ The home server's Argo CD deploys to both. It applies `main` as soon as it chang
 - `logs/`: Fluent Bit, which sends every pod's log to VictoriaLogs, and the host's metrics to VictoriaMetrics. `config/`
   is its own configuration, not manifests.
 
+- `media/`: the [media server](#the-media-server), in the namespace `media`.
 - `traefik/`: what Traefik, the way in to all of it, needs besides its chart (`apps/traefik.yaml`).
 - `prod/`: production's cluster, below.
 - `scripts/`: what is run by hand, not deployed: the setup of Pocket ID for the
@@ -50,6 +50,22 @@ the role that reads it in cloud-stack is `k3s-prod-countdown`.
 Production's host has one core, so a new version of the providers and renderers rolls out there three at a time, not
 all at once: `prod/countdown/kustomization.yaml` puts them in groups, and Argo CD starts a group when the one before is
 ready. A provider added to `countdown/` needs a place in a group, and the Lint check fails until it has one too.
+
+## The media server
+
+`media/apps/` is what any media server runs: Jellyfin and Seerr, Sonarr, Radarr, Prowlarr and Bazarr, qBittorrent behind a
+VPN, and Homepage as the landing page. `media/` is that with what only the home server has: the addresses, the network
+policies, nrk-fetcher and Homepage's tiles.
+
+- **Data:** each app's is in the host's `/srv/appdata/<app>`, and the media in `/srv/media`, which is `/data` in the pods.
+  [server-config](https://github.com/nvor-labs/server-config) makes the folders.
+- **Logins:** Jellyfin and Seerr have their own, as their phone and TV apps can't get past Tinyauth's. Those two and Homepage
+  are open on the home network as well (ports 8096, 5055 and 80). Tinyauth is the only login of the rest.
+- **VPN:** qBittorrent and FlareSolverr share a pod with Gluetun, and so its network: nothing in it gets out but through the
+  VPN. Its Service is `gluetun`, so that's the host for qBittorrent (port 8080), FlareSolverr (8191) and the HTTP proxy
+  (8888) in the other apps' settings.
+- **Maintainerr** deletes what has been watched, by `media/apps/config/maintainerr/rules.json`. `configure.py` beside it
+  applies that file after every sync, so change the rules there and not in its web page. Its log says what it changed.
 
 ## Addresses
 
