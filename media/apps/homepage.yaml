@@ -1,0 +1,151 @@
+# The landing page, on port 80 at home and at https://homepage.vorkinn.org. Its tiles are
+# media/config/homepage-tiles.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homepage
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: homepage
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: homepage
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      serviceAccountName: homepage
+      enableServiceLinks: false
+      containers:
+        - name: homepage
+          image: ghcr.io/gethomepage/homepage:v2.11.0@sha256:4a82cc6e2cd63d709039a9ea8827274751a1bb04575ef354b8f7295c1d5403b3
+          env:
+            - name: HOMEPAGE_ALLOWED_HOSTS
+              value: nikolai-server.tail7c722e.ts.net,nikolai-server.local,nikolai-server,homepage.vorkinn.org
+            - name: HOMEPAGE_VAR_SONARR_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: SONARR_API_KEY
+            - name: HOMEPAGE_VAR_RADARR_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: RADARR_API_KEY
+            - name: HOMEPAGE_VAR_PROWLARR_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: PROWLARR_API_KEY
+            - name: HOMEPAGE_VAR_JELLYFIN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: JELLYFIN_API_KEY
+            - name: HOMEPAGE_VAR_SEERR_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: SEERR_API_KEY
+            - name: HOMEPAGE_VAR_BAZARR_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: BAZARR_API_KEY
+            - name: HOMEPAGE_VAR_ARGOCD_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: ARGOCD_TOKEN
+          ports:
+            - containerPort: 3000
+              hostPort: 80
+          readinessProbe:
+            tcpSocket:
+              port: 3000
+          resources:
+            requests:
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /app/config/bookmarks.yaml
+              subPath: bookmarks.yaml
+              readOnly: true
+            - name: config
+              mountPath: /app/config/kubernetes.yaml
+              subPath: kubernetes.yaml
+              readOnly: true
+            - name: config
+              mountPath: /app/config/services.yaml
+              subPath: services.yaml
+              readOnly: true
+            - name: config
+              mountPath: /app/config/settings.yaml
+              subPath: settings.yaml
+              readOnly: true
+            - name: config
+              mountPath: /app/config/widgets.yaml
+              subPath: widgets.yaml
+              readOnly: true
+            - name: logs
+              mountPath: /app/config/logs
+            - name: media
+              mountPath: /srv/media
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: homepage
+        - name: logs
+          emptyDir: {}
+        - name: media
+          hostPath:
+            path: /srv/media
+            type: Directory
+---
+# Lets Homepage read each tile's pod: whether it's up, and its CPU and memory.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: homepage
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: homepage
+rules:
+  - apiGroups:
+      - ""
+      - metrics.k8s.io
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: homepage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: homepage
+subjects:
+  - kind: ServiceAccount
+    name: homepage
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homepage
+spec:
+  selector:
+    app.kubernetes.io/name: homepage
+  ports:
+    - name: http
+      port: 3000

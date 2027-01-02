@@ -1,0 +1,4 @@
+---
+# Homepage reads its tiles' pods as its own service account, and looks for no tiles in Ingresses.
+mode: cluster
+ingress: false

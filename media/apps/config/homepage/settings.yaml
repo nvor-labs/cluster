@@ -1,0 +1,10 @@
+---
+# For configuration options and examples, please see:
+# https://gethomepage.dev/configs/settings/
+title: Media Server
+description: A description of my awesome homepage
+providers:
+  openweathermap: openweathermapapikey
+  weatherapi: weatherapiapikey
+# Each tile with a container shows what it uses.
+showStats: true

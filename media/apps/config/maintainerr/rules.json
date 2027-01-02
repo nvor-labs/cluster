@@ -1,0 +1,43 @@
+{
+  "_comment": "Maintainerr's settings and rules, applied by configure.py beside it at every sync. Edit here, not in Maintainerr's web page: a change made there is overwritten by the next one. Rule fields use Maintainerr's API ids; see configure.py for what they mean.",
+  "jobs": {
+    "rules_handler_job_cron": "0 * * * *",
+    "collection_handler_job_cron": "15 * * * *"
+  },
+  "rule_groups": [
+    {
+      "name": "Delete watched episodes",
+      "description": "Deletes an episode as soon as anyone has watched it to the end. Managed in cluster's media/apps/config/maintainerr/rules.json.",
+      "library_type": "show",
+      "dataType": "episode",
+      "arr": "sonarr",
+      "arrAction": 0,
+      "deleteAfterDays": 0,
+      "rules": [
+        {
+          "operator": null,
+          "action": 18,
+          "firstVal": [6, 7],
+          "section": 0
+        }
+      ]
+    },
+    {
+      "name": "Delete watched movies",
+      "description": "Deletes a film, and removes it from Radarr, as soon as anyone has watched it to the end. Managed in cluster's media/apps/config/maintainerr/rules.json.",
+      "library_type": "movie",
+      "dataType": "movie",
+      "arr": "radarr",
+      "arrAction": 0,
+      "deleteAfterDays": 0,
+      "rules": [
+        {
+          "operator": null,
+          "action": 18,
+          "firstVal": [6, 7],
+          "section": 0
+        }
+      ]
+    }
+  ]
+}

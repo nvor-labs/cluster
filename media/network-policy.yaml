@@ -1,0 +1,34 @@
+# Only the pods here and Traefik may call the pods here. What comes from the host itself always gets through.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-from-here-and-traefik
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+---
+# These are open on the home network and over Tailscale too.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: open-at-home
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - homepage
+          - jellyfin
+          - seerr
+  policyTypes:
+    - Ingress
+  ingress:
+    - {}

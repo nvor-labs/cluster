@@ -1,0 +1,258 @@
+# Jellyfin and Seerr have logins of their own, as their phone and TV apps can't get past Tinyauth's. Their ports are
+# open on the home network too.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellyfin
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jellyfin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jellyfin
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: jellyfin
+          image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls65@sha256:fde80fd0b765cc26d60ae1d61ad33c486c04c76a2f1bce0eb9abacd1febf4448
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: Europe/London
+          ports:
+            - containerPort: 8096
+              hostPort: 8096
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8096
+            timeoutSeconds: 5
+          resources:
+            limits:
+              # The graphics chip, which transcodes.
+              devic.es/dri: 1
+            requests:
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /data
+      volumes:
+        - name: config
+          hostPath:
+            path: /srv/appdata/jellyfin
+            type: Directory
+        - name: media
+          hostPath:
+            path: /srv/media
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellyfin
+spec:
+  selector:
+    app.kubernetes.io/name: jellyfin
+  ports:
+    - name: http
+      port: 8096
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seerr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: seerr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: seerr
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: seerr
+          image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+          env:
+            - name: TZ
+              value: Europe/London
+          ports:
+            - containerPort: 5055
+              hostPort: 5055
+          readinessProbe:
+            tcpSocket:
+              port: 5055
+          resources:
+            requests:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+      volumes:
+        - name: config
+          hostPath:
+            path: /srv/appdata/seerr
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seerr
+spec:
+  selector:
+    app.kubernetes.io/name: seerr
+  ports:
+    - name: http
+      port: 5055
+---
+# Deletes watched media, by config/maintainerr/rules.json. It has no login of its own.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: maintainerr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: maintainerr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: maintainerr
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nikolai-server
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: maintainerr
+          image: ghcr.io/maintainerr/maintainerr:3.35.0@sha256:3be85bcfa3512249f4f461f23d7650315a62f846ef5d3ed356b2aaeefc84460e
+          env:
+            - name: TZ
+              value: Europe/London
+            - name: TELEMETRY
+              value: "off"
+          ports:
+            - containerPort: 6246
+          readinessProbe:
+            tcpSocket:
+              port: 6246
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+      volumes:
+        - name: data
+          hostPath:
+            path: /srv/appdata/maintainerr
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: maintainerr
+spec:
+  selector:
+    app.kubernetes.io/name: maintainerr
+  ports:
+    - name: http
+      port: 6246
+---
+# Applies config/maintainerr/rules.json through Maintainerr's API after every sync, so the rules in git win over changes
+# made in its web page. See configure.py beside it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: maintainerr-config
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: maintainerr-config
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: maintainerr-config
+          image: docker.io/library/python:3.14.5-alpine3.22@sha256:6b91e66ab2a880ce9ca5a1b91c70f45963ff71ff68268df056336e1a657d5efd
+          command:
+            - python
+            - -I
+            - /config/configure.py
+          env:
+            - name: JELLYFIN_URL
+              value: http://jellyfin:8096
+            - name: JELLYFIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: JELLYFIN_API_KEY
+            - name: SONARR_URL
+              value: http://sonarr:8989
+            - name: SONARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: SONARR_API_KEY
+            - name: RADARR_URL
+              value: http://radarr:7878
+            - name: RADARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr
+                  key: RADARR_API_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: 32Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      volumes:
+        - name: config
+          configMap:
+            name: maintainerr

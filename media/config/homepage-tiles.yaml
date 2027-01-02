@@ -1,0 +1,101 @@
+---
+# Homepage's tiles. `namespace` and `app` name the pod whose state and use a tile shows.
+- Watch:
+    - Jellyfin:
+        href: https://jellyfin.vorkinn.org
+        icon: jellyfin.png
+        description: Watch films and TV
+        namespace: media
+        app: jellyfin
+        widget:
+          type: jellyfin
+          url: http://jellyfin:8096
+          key: {{HOMEPAGE_VAR_JELLYFIN_KEY}}
+          version: 2
+          enableBlocks: true
+          enableNowPlaying: true
+    - Seerr:
+        href: https://seerr.vorkinn.org
+        icon: jellyseerr.png
+        description: Request films and TV
+        namespace: media
+        app: seerr
+        widget:
+          type: jellyseerr
+          url: http://seerr:5055
+          key: {{HOMEPAGE_VAR_SEERR_KEY}}
+
+- Downloads:
+    - qBittorrent:
+        href: https://qbittorrent.vorkinn.org
+        icon: qbittorrent.png
+        description: Torrent progress
+        namespace: media
+        app: gluetun
+        widget:
+          type: qbittorrent
+          url: http://gluetun:8080
+          enableLeechProgress: true
+
+- Management:
+    - Sonarr:
+        href: https://sonarr.vorkinn.org
+        icon: sonarr.png
+        description: TV shows
+        namespace: media
+        app: sonarr
+        widget:
+          type: sonarr
+          url: http://sonarr:8989
+          key: {{HOMEPAGE_VAR_SONARR_KEY}}
+    - Radarr:
+        href: https://radarr.vorkinn.org
+        icon: radarr.png
+        description: Films
+        namespace: media
+        app: radarr
+        widget:
+          type: radarr
+          url: http://radarr:7878
+          key: {{HOMEPAGE_VAR_RADARR_KEY}}
+    - Bazarr:
+        href: https://bazarr.vorkinn.org
+        icon: bazarr.png
+        description: Subtitles
+        namespace: media
+        app: bazarr
+        widget:
+          type: bazarr
+          url: http://bazarr:6767
+          key: {{HOMEPAGE_VAR_BAZARR_KEY}}
+    - Prowlarr:
+        href: https://prowlarr.vorkinn.org
+        icon: prowlarr.png
+        description: Torrent sites
+        namespace: media
+        app: prowlarr
+        widget:
+          type: prowlarr
+          url: http://prowlarr:9696
+          key: {{HOMEPAGE_VAR_PROWLARR_KEY}}
+    - Maintainerr:
+        href: https://maintainerr.vorkinn.org
+        icon: maintainerr.png
+        description: Deletes watched media
+        namespace: media
+        app: maintainerr
+    - NRK:
+        href: https://nrk.vorkinn.org
+        icon: mdi-television-classic
+        description: NRK series and films
+        namespace: media
+        app: nrk-fetcher
+    # In another namespace, so it has no pod state. The widget's account is in argocd/config.yaml.
+    - Argo CD:
+        href: https://argocd.vorkinn.org
+        icon: argo-cd.png
+        description: What runs on the cluster
+        widget:
+          type: argocd
+          url: https://argocd-server.argocd.svc.cluster.local
+          key: {{HOMEPAGE_VAR_ARGOCD_KEY}}
